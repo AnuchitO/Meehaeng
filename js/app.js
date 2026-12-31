@@ -17,6 +17,7 @@ import {
 import { FOOD, GAPS, WHEN, activeOn, dosesOn, esc, hhmm, planDay, tabOf, waitUntil } from './meds.js';
 import { SYNC } from './config.js';
 import { pretty, readCode } from './crypto.js';
+import { platformOf } from './install.js';
 import { parse } from './parse.js';
 import { clean, pick as shared } from './state.js';
 import { createSync } from './sync.js';
@@ -653,7 +654,9 @@ function render() {
   $('ob').hidden = page !== 'ob';
   $('scan').hidden = page !== 'scan';
   $('med').hidden = page !== 'med';
-  document.body.classList.toggle('ob', page === 'ob' || page === 'scan' || page === 'med');
+  $('inst').hidden = page !== 'inst';
+  if (page !== 'today') $('inb').hidden = true;
+  document.body.classList.toggle('ob', page === 'ob' || page === 'scan' || page === 'med' || page === 'inst');
   if (page === 'scan') scanView();
   if (page === 'me') me();
   $('nav').style.setProperty(
@@ -1672,8 +1675,8 @@ $('tg').onclick = (e) => {
   ($('g-' + k) || $('g-off')).focus({ preventScroll: true });
 };
 const SM = matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth',
-  NAMES = ['today', 'garden', 'nut', 'shelf', 'me', 'ob', 'scan', 'med'],
-  PG = ['stage', 'prog', 'nut', 'shelf', 'me', 'ob', 'scan', 'med'];
+  NAMES = ['today', 'garden', 'nut', 'shelf', 'me', 'ob', 'scan', 'med', 'inst'],
+  PG = ['stage', 'prog', 'nut', 'shelf', 'me', 'ob', 'scan', 'med', 'inst'];
 const show = (p) => {
   page = p;
   pick = null;
@@ -1956,6 +1959,7 @@ addEventListener('keydown', (e) => {
     page === 'ob' ||
     page === 'scan' ||
     page === 'med' ||
+    page === 'inst' ||
     e.target.matches('input') ||
     e.metaKey ||
     e.ctrlKey ||
@@ -2264,6 +2268,7 @@ $('me').onclick = (e) => {
     save();
     me();
   } else if (b.dataset.sy) syncDo(b.dataset.sy);
+  else if (b.id === 'me-inst') openInstall();
   else if (b.id === 'me-med') openMed();
   else if (b.dataset.med) openMed(b.dataset.med);
   else if (b.dataset.up) raiseMed(b.dataset.up);
@@ -2852,7 +2857,126 @@ document.addEventListener('focusout', () => {
 vv?.addEventListener('resize', () => setTimeout(lift, 30));
 save();
 render();
-if (!s.ob) start();
+// ติดตั้งเป็นแอป: Android มีหน้าต่างติดตั้งให้เรียก ส่วน iPhone ต้องกดจากเมนูแชร์เอง
+let ask = null,
+  instBack = 'today';
+const where = () =>
+  platformOf(navigator.userAgent, {
+    standalone: matchMedia('(display-mode: standalone)').matches || navigator.standalone === true,
+    touch: navigator.maxTouchPoints,
+  });
+const canInstall = () => !!ask || !['installed', 'desktop'].includes(where());
+const SHARE =
+  '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3M8 6.500 12 2.500l4 4M7 10H5v11h14V10h-2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const PLUS =
+  '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 8v8M8 12h8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
+const DOTS = (v) =>
+  `<svg viewBox="0 0 24 24" aria-hidden="true">${[5, 12, 19].map((n) => `<circle cx="${v ? 12 : n}" cy="${v ? n : 12}" r="2.200" fill="currentColor"/>`).join('')}</svg>`;
+const ADD = [PLUS, 'เลื่อนลง แตะ <b>เพิ่มไปยังหน้าจอโฮม</b>', ''];
+const HOW = {
+  ios: [
+    [DOTS(false), 'แตะ <b>•••</b> ข้างแถบที่อยู่ แล้วแตะ <b>แชร์</b>', 'ถ้าเห็นปุ่มแชร์อยู่แล้ว แตะได้เลย'],
+    ADD,
+    ['✓', 'เปิด <b>เปิดเป็นเว็บแอป</b> ไว้ แล้วแตะ <b>เพิ่ม</b>', 'iOS รุ่นเก่าไม่มีตัวเลือกนี้ แตะเพิ่มได้เลย'],
+  ],
+  'ios-other': [[SHARE, 'แตะปุ่ม <b>แชร์</b> ในแถบที่อยู่', 'ถ้าไม่เจอ ให้เปิดหน้านี้ใน Safari'], ADD, ['✓', 'แตะ <b>เพิ่ม</b>', '']],
+  android: [
+    [DOTS(true), 'แตะเมนู <b>⋮</b> มุมขวาบน', ''],
+    [PLUS, 'แตะ <b>เพิ่มลงในหน้าจอหลัก</b> หรือ <b>ติดตั้งแอป</b>', ''],
+    ['✓', 'แตะ <b>ติดตั้ง</b>', ''],
+  ],
+  inapp: [
+    [DOTS(false), 'แตะเมนูของแอปนี้ แล้วเลือกเปิดในเบราว์เซอร์', 'iPhone ใช้ Safari ส่วน Android ใช้ Chrome'],
+    ['✓', 'หน้านี้จะบอกขั้นต่อไปให้', ''],
+  ],
+};
+function openInstall(back = page) {
+  instBack = back;
+  const w = where(),
+    iphone = w.startsWith('ios'),
+    inapp = w.endsWith('inapp');
+  show('inst');
+  $('inb').hidden = true;
+  $('inp').textContent = inapp
+    ? 'ตอนนี้เปิดอยู่ในแอปอื่น ต้องเปิดในเบราว์เซอร์ก่อนถึงจะติดตั้งได้'
+    : ask
+      ? 'เปิดจากไอคอนได้เลย เต็มจอ และใช้ได้แม้ไม่มีเน็ต'
+      : iphone
+        ? 'iPhone ไม่ให้เว็บติดตั้งเอง ต้องแตะ 3 ครั้งนี้ ทำครั้งเดียวพอ'
+        : 'ทำครั้งเดียว แล้วเปิดจากไอคอนได้เลย';
+  // เครื่องที่มีข้อมูลแล้วเท่านั้นที่ต้องพกรหัสไปด้วย
+  $('ink').hidden = !(iphone && s.ob && sync.code);
+  $('ins').textContent = '';
+  $('inl').hidden = !!ask;
+  $('inl').innerHTML = (HOW[inapp ? 'inapp' : w] || [])
+    .map(([i, t, n]) => `<li><i>${i}</i><span>${t}${n ? `<small>${n}</small>` : ''}</span></li>`)
+    .join('');
+  $('ing').hidden = !ask;
+  $('inx').textContent = s.ob ? 'ไว้ทีหลัง' : 'ใช้ในเบราว์เซอร์ไปก่อน';
+}
+const IKEY = 'imm1-inst';
+const later = () => {
+  try {
+    localStorage.setItem(IKEY, Date.now());
+  } catch {}
+};
+const nag = () => {
+  let t = 0;
+  try {
+    t = +localStorage.getItem(IKEY) || 0;
+  } catch {}
+  return canInstall() && Date.now() - t > 14 * 864e5;
+};
+const banner = () => {
+  $('me-inst').hidden = !canInstall();
+  $('inb').hidden = !(s.ob && page === 'today' && nag());
+};
+$('ing').onclick = async () => {
+  if (!ask) return;
+  const p = ask;
+  ask = null;
+  p.prompt();
+  const { outcome } = await p.userChoice;
+  if (outcome !== 'accepted') later();
+  leaveInstall();
+};
+const leaveInstall = () => (s.ob ? show(instBack === 'inst' ? 'today' : instBack) : start());
+$('inx').onclick = () => {
+  later();
+  leaveInstall();
+};
+$('inc').onclick = async () => {
+  try {
+    await navigator.clipboard.writeText(pretty(sync.code));
+    sync.markSeen();
+    $('ins').textContent = 'คัดลอกแล้ว';
+  } catch {
+    $('ins').textContent = pretty(sync.code);
+  }
+};
+$('inb1').onclick = () => openInstall();
+$('inb2').onclick = () => {
+  later();
+  $('inb').hidden = true;
+};
+addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  ask = e;
+  if (page === 'inst') openInstall(instBack);
+  else banner();
+});
+addEventListener('appinstalled', () => {
+  ask = null;
+  $('inb').hidden = true;
+  snackNow('ติดตั้งแล้ว เปิดจากไอคอน Meehaeng ได้เลย');
+});
+if (where() === 'installed') navigator.storage?.persist?.().catch(() => {});
+if (!s.ob) {
+  // แนะนำให้ติดตั้งก่อนเริ่มจด จะได้ไม่ต้องย้ายข้อมูล
+  if (nag() && !location.hash.startsWith('#sync=')) openInstall('today');
+  else start();
+}
+setTimeout(banner, 900);
 // ลิงก์จาก QR: เอารหัสออกจากแถบที่อยู่ทันที และให้ผู้ใช้ยืนยันก่อนเชื่อมเสมอ
 const fromLink = async () => {
   if (!SYNC || !location.hash.startsWith('#sync=')) return;

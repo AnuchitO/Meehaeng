@@ -9,6 +9,8 @@
     <link rel="manifest" href="manifest.webmanifest" />
     <link rel="icon" href="icons/icon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="icons/icon-180.png" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Meehaeng" />
     <link rel="stylesheet" href="css/app.css" />
   </head>
   <body>
@@ -275,6 +277,7 @@
           <textarea id="bt" rows="3" aria-label="ข้อมูลสำรอง" placeholder="วางข้อมูลที่คัดลอกไว้"></textarea
           ><button class="pill" id="br">ใช้ข้อมูลนี้แทน</button>
         </details>
+        <p style="margin-top: 8px"><button class="pill" id="me-inst" hidden>ติดตั้งเป็นแอป</button></p>
         <p style="margin-top: 8px"><button class="pill" id="again">ดูหน้าต้อนรับอีกครั้ง</button></p>
         <p class="wm" style="font-size: 24px; margin: 28px 0 8px">Meehaeng<small>อยู่ดีมีแฮง</small></p>
         <p id="ver2"></p>
@@ -296,6 +299,21 @@
         <p id="obp"></p>
         <div id="obb"></div>
         <button class="go" id="obg"></button>
+      </div>
+    </section>
+    <section id="inst" hidden>
+      <div class="w">
+        <img src="icons/icon-192.png" width="88" height="88" alt="" />
+        <h2>ใช้ Meehaeng แบบแอป</h2>
+        <p id="inp"></p>
+        <div id="ink" hidden>
+          <b>เก็บรหัสก่อน</b>
+          <p>แอปบนหน้าจอโฮมเก็บข้อมูลแยกจากเบราว์เซอร์ คัดลอกรหัสนี้ไว้ แล้ววางตอนเปิดแอปครั้งแรก ที่ปุ่ม "เคยใช้แล้ว"</p>
+          <button class="pill" id="inc">คัดลอกรหัส sync</button><span id="ins" role="status"></span>
+        </div>
+        <ol id="inl"></ol>
+        <button class="go" id="ing">ติดตั้งเลย</button>
+        <button class="pill" id="inx">ใช้ในเบราว์เซอร์ไปก่อน</button>
       </div>
     </section>
     <section id="med" hidden>
@@ -345,6 +363,10 @@
       </div>
     </section>
     <div id="toast" role="status" hidden><span></span><button class="pill" id="tu">ย้อนกลับ</button></div>
+    <div id="inb" hidden>
+      <img src="icons/icon-192.png" width="40" height="40" alt="" /><span>ใช้แบบแอป เปิดจากหน้าจอโฮมได้เลย</span
+      ><button class="pill" id="inb1">ติดตั้ง</button><button id="inb2" aria-label="ปิด">✕</button>
+    </div>
     <nav id="nav" aria-label="เมนูหลัก">
       <div>
         <button id="n-today" data-p="today">วันนี้</button><button id="n-garden" data-p="garden">สวน</button

@@ -2435,3 +2435,125 @@ body.ty #med {
   font-size: 14px;
   margin-bottom: 8px;
 }
+
+#inst {
+  min-height: calc(var(--vh, 1vh) * 100);
+  background: #a5e3d3;
+  padding: calc(24px + env(safe-area-inset-top, 0px)) 0 calc(24px + env(safe-area-inset-bottom, 0px));
+}
+#inst .w {
+  max-width: 460px;
+}
+#inst img {
+  display: block;
+  margin: 0 auto;
+  border-radius: 22px;
+  box-shadow: 0 6px 20px #17293b33;
+}
+#inst h2 {
+  margin: 14px 0 6px;
+  font-size: 27px;
+  line-height: 1.2;
+  text-align: center;
+}
+#inp {
+  text-align: center;
+}
+#inl {
+  list-style: none;
+  margin: 16px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+#inl[hidden] {
+  display: none;
+}
+#inl li {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr);
+  gap: 12px;
+  align-items: center;
+  background: #fff;
+  border-radius: 20px;
+  padding: 10px 14px;
+  font-size: 17px;
+  line-height: 1.35;
+}
+#inl i {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  background: #d8f1fb;
+  font:
+    500 24px Mitr,
+    sans-serif;
+}
+#inl svg {
+  width: 26px;
+  height: 26px;
+}
+#inl small {
+  display: block;
+  font-size: 14px;
+}
+#ink {
+  background: #fff;
+  border-radius: 20px;
+  padding: 12px 16px;
+  margin-top: 14px;
+}
+#ink[hidden] {
+  display: none;
+}
+#ink .pill {
+  background: #a5e3d3;
+  margin: 8px 10px 0 0;
+}
+#ing {
+  margin-top: 18px;
+}
+#inx {
+  display: block;
+  margin: 12px auto 0;
+  background: none;
+  text-decoration: underline;
+}
+#inb {
+  position: fixed;
+  z-index: 4;
+  left: 12px;
+  right: 12px;
+  bottom: calc(92px + env(safe-area-inset-bottom, 0px));
+  max-width: 476px;
+  margin: auto;
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) auto 44px;
+  gap: 10px;
+  align-items: center;
+  background: #fff;
+  border-radius: 20px;
+  padding: 8px 6px 8px 10px;
+  box-shadow: 0 6px 22px #17293b40;
+  font-size: 15px;
+  line-height: 1.3;
+}
+#inb[hidden],
+body.ty #inb {
+  display: none;
+}
+#inb img {
+  border-radius: 10px;
+}
+#inb .pill {
+  background: var(--ink);
+  color: #fff;
+}
+#inb2 {
+  width: 44px;
+  height: 44px;
+  background: none;
+  font-size: 18px;
+}
