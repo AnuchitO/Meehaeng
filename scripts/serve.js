@@ -3,10 +3,11 @@ import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { extname, join, normalize, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import * as google from '../api/google.js';
 import * as push from '../api/push.js';
 import * as vault from '../api/vault.js';
 
-const API = { '/api/vault': vault, '/api/push': push };
+const API = { '/api/vault': vault, '/api/push': push, '/api/google': google };
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const PORT = +process.env.PORT || 4173;

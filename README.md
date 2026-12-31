@@ -47,6 +47,8 @@ vercel --prod
 | `js/meds.js` | ลำดับ เวลา และการเว้นช่วงของยา |
 | `js/install.js` | ดูว่าเปิดจากเครื่องไหน เพื่อบอกวิธีติดตั้ง |
 | `js/update.js` | เช็กว่ามีเวอร์ชันใหม่บนเว็บไหม |
+| `js/google.js` | เก็บและกู้รหัสจาก Google Drive |
+| `api/google.js` | แลกสิทธิ์ชั่วคราวกับ Google |
 | `js/label.js` | จับคู่ตัวอักษรบนฉลากกับรายการ |
 | `js/scan.js` | อ่านตัวอักษรจากรูปในเครื่อง |
 | `js/parse.js` | เข้าใจข้อความที่พิมพ์ เช่น "กินครบแล้ว ข้ามโปรตีน" |
@@ -63,7 +65,18 @@ vercel --prod
 | `supabase/functions/remind` | ส่งแจ้งเตือนที่ถึงเวลา เรียกโดย pg_cron ทุก 5 นาที |
 | `sw.js` | ใช้งานออฟไลน์และแสดงแจ้งเตือน |
 
+## เปิดใช้ Google Drive (ไม่บังคับ)
+
+ปุ่ม Google จะซ่อนอยู่จนกว่าจะตั้งค่านี้
+
+1. ใน Google Cloud Console สร้างโปรเจกต์ แล้วเปิด Google Drive API
+2. ตั้งค่า Google Auth Platform: ผู้ใช้แบบ External, หน้าแรก `https://meehaeng.vercel.app`, นโยบาย `https://meehaeng.vercel.app/privacy.html`, scope `drive.appdata` อย่างเดียว
+3. สร้าง OAuth client แบบ Web application ใส่ Authorized redirect URI เป็น `https://meehaeng.vercel.app/` (มี / ปิดท้าย)
+4. ใส่ `GOOGLE_CLIENT_ID` และ `GOOGLE_CLIENT_SECRET` ใน Environment Variables ของ Vercel (Production) แล้ว deploy ใหม่ ห้ามใส่ secret ใน repo
+
 ## ความเป็นส่วนตัว
+
+ฉบับสำหรับผู้ใช้อยู่ที่ [privacy.html](privacy.html)
 
 - ไม่มีบัญชีผู้ใช้และไม่มีตัวติดตาม
 - ทุกอย่างที่จด รวมถึงชื่อ น้ำหนัก และส่วนสูง อยู่ในเบราว์เซอร์ของคุณ (localStorage) และมีสำเนาเข้ารหัสบน Supabase

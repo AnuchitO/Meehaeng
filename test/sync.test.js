@@ -180,3 +180,30 @@ test('ไม่ลบกล่องเดิมที่เครื่อง�
   await b.sync.join(a.sync.code);
   assert.equal(srv.rows.size, 2);
 });
+
+test('เปลี่ยนรหัส: ข้อมูลย้ายครบ รหัสเก่าเปิดไม่ได้ เครื่องอื่นหยุดโดยข้อมูลไม่หาย', async () => {
+  const srv = server();
+  const a = device(srv, clean({ ...base(), name: 'ก' }));
+  await a.sync.create();
+  const old = a.sync.code;
+  const b = device(srv);
+  await b.sync.join(old);
+  await a.sync.rotate();
+  assert.notEqual(a.sync.code, old);
+  assert.equal(srv.rows.size, 1);
+  await b.sync.now();
+  assert.equal(b.status, 'gone');
+  assert.equal(b.state.name, 'ก');
+  assert.equal(await b.sync.join(old), false);
+  assert.equal(await b.sync.join(a.sync.code), true);
+  // เน็ตหลุดระหว่างเปลี่ยน ต้องยังใช้รหัสเดิมได้
+  const now = a.sync.code;
+  srv.down = true;
+  await assert.rejects(a.sync.rotate());
+  srv.down = false;
+  assert.equal(a.sync.code, now);
+  await a.sync.now();
+  assert.equal(a.status, 'ok');
+  // สำเนาใน Drive เปิดได้ด้วยรหัสคู่กัน
+  assert.equal((await b.sync.open(now, await a.sync.copy())).name, 'ก');
+});

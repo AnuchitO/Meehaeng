@@ -259,27 +259,40 @@
             <button class="pill" id="blt" data-bell="try" hidden>ลองส่งให้ดู</button>
           </div>
         </div>
-        <h3>ใช้หลายเครื่อง</h3>
+        <h3>สำรองและใช้หลายเครื่อง</h3>
         <div class="bx" id="sy">
           <p id="sys" role="status"></p>
           <div id="syq" hidden>
             <div id="syqr"></div>
             <p>สแกนด้วยกล้องของอีกเครื่อง หรือวางรหัสนี้ในหน้า "ฉัน" ของเครื่องนั้น ถ้าใช้แอปจากหน้าจอโฮมของ iPhone ให้วางรหัส</p>
             <p id="syc"></p>
-            <p>ใครมีรหัสนี้จะเห็นข้อมูลทั้งหมด เก็บไว้เป็นความลับ และจดไว้ในที่ปลอดภัย ถ้าทุกเครื่องหายไปพร้อมรหัส จะกู้ข้อมูลไม่ได้</p>
+            <p>ใครมีรหัสนี้จะเห็นข้อมูลทั้งหมด ถ้าทุกเครื่องหายไปพร้อมรหัส จะกู้ข้อมูลไม่ได้</p>
           </div>
-          <div id="syj" hidden>
-            <label for="syi">รหัส sync จากเครื่องอื่น</label>
+          <form id="pwf" action="/" method="post" hidden>
+            <p>เก็บรหัสไว้ใน 1Password หรือแอปรหัสผ่านของ iPhone กดบันทึกแล้วรอหน้าต่างถาม</p>
+            <label for="pwu">ชื่อรายการ</label>
+            <input id="pwu" name="username" autocomplete="username" maxlength="40" />
+            <label for="pwc">รหัส sync</label>
+            <input id="pwc" name="password" type="password" autocomplete="new-password" />
+            <button class="go" id="pwb">บันทึกในตัวจัดการรหัสผ่าน</button>
+          </form>
+          <form id="syj" action="/" method="post" hidden>
+            <input id="syu" class="vh" name="username" autocomplete="username" tabindex="-1" aria-hidden="true" />
+            <label for="syi">รหัส sync ที่เคยเก็บไว้</label>
             <input
               id="syi"
-              autocomplete="off"
+              name="password"
+              type="password"
+              autocomplete="current-password"
               autocapitalize="characters"
               spellcheck="false"
               enterkeyhint="go"
               placeholder="XXXX-XXXX-XXXX"
             />
+            <button type="submit" class="vh" tabindex="-1" aria-hidden="true">เชื่อม</button>
+            <button type="button" class="pill" id="sye0" aria-pressed="false">แสดงรหัส</button>
             <p id="sye" role="status"></p>
-          </div>
+          </form>
           <div id="syb"></div>
         </div>
         <h3>ข้อมูลในแอป</h3>
@@ -294,8 +307,9 @@
         <p style="margin-top: 8px"><button class="pill" id="again">ดูหน้าต้อนรับอีกครั้ง</button></p>
         <p class="wm" style="font-size: 24px; margin: 28px 0 8px">Meehaeng<small>อยู่ดีมีแฮง</small></p>
         <p id="ver2"></p>
+        <p><a href="privacy.html">ความเป็นส่วนตัว</a></p>
         <p class="dim">
-          ข้อมูลอยู่ในเครื่องนี้ และเก็บบนเซิร์ฟเวอร์แบบเข้ารหัสซึ่งเราเปิดอ่านไม่ได้ ปิดได้ที่ "ใช้หลายเครื่อง" ส่วนรูปถ่ายไม่ถูกส่งออกไปไหน
+          ข้อมูลอยู่ในเครื่องนี้ และเก็บบนเซิร์ฟเวอร์แบบเข้ารหัสซึ่งเราเปิดอ่านไม่ได้ ปิดได้ที่ "สำรองและใช้หลายเครื่อง" ส่วนรูปถ่ายไม่ถูกส่งออกไปไหน
           ถ้าล้างข้อมูลเบราว์เซอร์จะหายไปด้วย จึงควรสำรองไว้<br />คีย์ลัด Mac: 1 2 3 เปลี่ยนช่วง, G กินครบ, N พิมพ์โน้ต, Z ย้อนกลับ, Shift+Z
           ทำใหม่
         </p>
@@ -419,7 +433,8 @@
       <div>
         <button id="n-today" data-p="today">วันนี้</button><button id="n-garden" data-p="garden">สวน</button
         ><button id="n-nut" data-p="nut">อาหาร</button
-        ><button id="n-shelf" data-p="shelf">ของ<span id="nsl"></span></button><button id="n-me" data-p="me">ฉัน</button>
+        ><button id="n-shelf" data-p="shelf">ของ<span id="nsl"></span></button
+        ><button id="n-me" data-p="me">ฉัน<span id="nme"></span></button>
       </div>
     </nav>
 

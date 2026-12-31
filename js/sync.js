@@ -143,6 +143,36 @@ export function createSync({ url }, memory, app, onStatus = () => {}, http = (..
       if (old && m?.ver) await call('DELETE', undefined, old).catch(() => {});
       return true;
     },
+    // รหัสหลุด: ย้ายข้อมูลไปกล่องใหม่ก่อน แล้วค่อยลบกล่องเก่า ถ้าพลาดกลางทางข้อมูลเดิมยังอยู่
+    async rotate() {
+      while (running) await running;
+      const old = m,
+        oldKeys = (keys ??= await openKeys(m.code));
+      const code = await newCode(),
+        next = await openKeys(code),
+        mine = app.get();
+      if (!(await call('PUT', { version: 1, data: await seal(next.key, mine) }, next))) throw new Error('taken');
+      keys = next;
+      keep({ code, base: mine, ver: 1, at: Date.now() });
+      try {
+        await call('DELETE', undefined, oldKeys);
+      } catch (e) {
+        // กล่องเก่ายังเปิดได้ด้วยรหัสที่หลุด ถือว่ายังไม่สำเร็จ กลับไปใช้ของเดิม
+        keys = oldKeys;
+        keep(old);
+        await call('DELETE', undefined, next).catch(() => {});
+        throw e;
+      }
+      return api.now();
+    },
+    // สำเนาเข้ารหัสของข้อมูลตอนนี้ ไว้เก็บคู่กับรหัส
+    async copy() {
+      keys ??= await openKeys(m.code);
+      return seal(keys.key, app.get());
+    },
+    async open(code, data) {
+      return clean(await unseal((await openKeys(code)).key, data));
+    },
     forget() {
       keys = null;
       keep({ off: true });

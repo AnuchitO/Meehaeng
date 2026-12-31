@@ -29,6 +29,7 @@ import { clean, merge, pick as shared } from './state.js';
 import { createSync } from './sync.js';
 import { isNewer, readVersion } from './update.js';
 import { APP } from './version.js';
+import { finishGoogle, fromGoogle, goGoogle, googleReady, readDrive, writeDrive } from './google.js';
 import { guess, isFood, readLabel } from './label.js';
 import { canScanLive, frame, imageOf, loadReader, PASSES, readWords } from './scan.js';
 
@@ -2384,9 +2385,34 @@ function syncSoon() {
   clearTimeout(syTimer);
   syTimer = setTimeout(() => sync.now(), 1500);
 }
+// ที่เก็บรหัสไว้แล้ว จำคู่กับรหัส ถ้าเปลี่ยนรหัสต้องเก็บใหม่
+const GKEY = 'imm1-kept';
+let gOn = false,
+  gBusy = '',
+  gFile = null;
+const kept = (k) => {
+  try {
+    return !!sync.code && JSON.parse(localStorage.getItem(GKEY))?.[k] === sync.code;
+  } catch {
+    return false;
+  }
+};
+const keepMark = (k) => {
+  try {
+    const o = JSON.parse(localStorage.getItem(GKEY)) || {};
+    localStorage.setItem(GKEY, JSON.stringify({ ...o, [k]: sync.code }));
+  } catch {}
+  sync.markSeen();
+};
 const btn = (k, t, go = '') => `<button class="${go || 'pill'}" id="sy-${k}" data-sy="${k}">${t}</button>`;
+// ยังไม่ได้เก็บรหัสไว้ที่ไหนเลย เตือนด้วยจุดที่เมนูเท่านั้น
+function codeDot() {
+  $('nme').innerHTML =
+    sync.on && !sync.seen && Object.keys(s.days).length > 1 ? '<i aria-label="ยังไม่ได้เก็บรหัสสำรอง">!</i>' : '';
+}
 function syncView() {
   if (!SYNC) return;
+  codeDot();
   const on = sync.on,
     joining = syOpen === 'join',
     when = sync.at ? new Date(sync.at).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' }) : '';
@@ -2401,31 +2427,161 @@ function syncView() {
         ? `เก็บขึ้นเซิร์ฟเวอร์ล่าสุด ${when} แบบเข้ารหัส${sync.seen ? '' : ' จดรหัสไว้ด้วย ถ้าเครื่องหายต้องใช้รหัสนี้กู้ข้อมูล'}`
         : 'เปิด sync แล้ว')
     : syState === 'gone'
-      ? 'ข้อมูล sync ถูกลบจากอีกเครื่องแล้ว จึงหยุด sync ข้อมูลในเครื่องนี้ยังอยู่'
+      ? 'ข้อมูล sync ถูกลบหรือเปลี่ยนรหัสจากอีกเครื่อง จึงหยุด sync ข้อมูลในเครื่องนี้ยังอยู่'
       : 'ให้ iPhone กับ Mac เห็นข้อมูลเดียวกัน ไม่ต้องสมัคร ข้อมูลถูกเข้ารหัสในเครื่องก่อนส่ง เราเปิดอ่านไม่ได้';
+  if (gBusy) $('sys').textContent = gBusy;
+  else if (on && kept('g')) $('sys').textContent += ' รหัสอยู่ใน Google Drive ของคุณแล้ว';
   $('syq').hidden = !(on && syOpen === 'share');
+  $('pwf').hidden = !(on && syOpen === 'pass');
   $('syj').hidden = !joining;
   const focus = document.activeElement?.id;
   $('syb').innerHTML = joining
-    ? btn('join2', 'เชื่อมเครื่องนี้') + btn('back', 'ยกเลิก')
+    ? btn('join2', 'เชื่อมเครื่องนี้') + (gOn ? btn('google', 'เอารหัสจาก Google') : '') + btn('back', 'ยกเลิก')
     : on
       ? syOpen === 'erase'
         ? '<p>ลบข้อมูล sync บนเซิร์ฟเวอร์และหยุด sync ทุกเครื่อง ข้อมูลในแต่ละเครื่องยังอยู่</p>' +
           btn('erase2', 'ลบเลย', 'pill bad') +
           btn('back', 'ไม่ลบ')
-        : syOpen === 'share'
-          ? btn('copy', 'คัดลอกรหัส') + btn('back', 'ซ่อนรหัส')
-          : btn('share', sync.seen ? 'เชื่อมอีกเครื่อง' : 'ดูรหัสและเชื่อมอีกเครื่อง') +
-            btn('join', 'ใส่รหัสจากเครื่องอื่น') +
-            btn('stop', 'หยุด sync เครื่องนี้') +
-            btn('erase', 'ลบข้อมูลบนเซิร์ฟเวอร์')
-      : btn('create', 'เปิด sync') + btn('join', 'ใส่รหัสจากเครื่องอื่น');
+        : syOpen === 'gask'
+          ? '<p>ใน Google Drive มีรหัสของ Meehaeng อีกชุดอยู่แล้ว อยากทำแบบไหน</p>' +
+            btn('gjoin', 'รวมกับข้อมูลชุดนั้น') +
+            btn('gover', 'เก็บของเครื่องนี้แทน', 'pill bad') +
+            btn('back', 'ยกเลิก')
+          : syOpen === 'rotate'
+            ? '<p>ใช้เมื่อรหัสหลุดไปถึงคนอื่น รหัสเก่าจะเปิดไม่ได้ทันที เครื่องอื่นต้องใส่รหัสใหม่ และต้องเก็บรหัสใหม่อีกครั้ง</p>' +
+              btn('rotate2', 'เปลี่ยนรหัสเลย', 'pill bad') +
+              btn('back', 'ไม่เปลี่ยน')
+            : syOpen === 'passed'
+              ? '<p>เปิด 1Password หรือแอปรหัสผ่านดูว่ามีรายการ Meehaeng แล้วหรือยัง ถ้าไม่มี ให้คัดลอกรหัสไปวางเอง</p>' +
+                btn('passok', 'มีแล้ว') +
+                btn('copy', 'คัดลอกรหัส')
+              : syOpen === 'pass'
+                ? btn('back', 'ปิด')
+                : syOpen === 'share'
+                  ? btn('copy', 'คัดลอกรหัส') + btn('back', 'ซ่อนรหัส')
+                  : btn('pass', 'เก็บใน 1Password / รหัสผ่าน iPhone') +
+                    (gOn ? btn('google', kept('g') ? 'อัปเดตใน Google Drive' : 'เก็บใน Google Drive') : '') +
+                    btn('share', sync.seen ? 'เชื่อมอีกเครื่อง' : 'ดูรหัสและเชื่อมอีกเครื่อง') +
+                    btn('join', 'ใส่รหัสที่เก็บไว้') +
+                    btn('rotate', 'เปลี่ยนรหัส') +
+                    btn('stop', 'หยุด sync เครื่องนี้') +
+                    btn('erase', 'ลบข้อมูลบนเซิร์ฟเวอร์')
+      : btn('create', 'เปิด sync') + btn('join', 'ใส่รหัสที่เก็บไว้');
   if (focus?.startsWith('sy-')) $(focus)?.focus({ preventScroll: true });
+}
+const markSaved = () => (keepMark('g'), snackNow('เก็บรหัสไว้ใน Google Drive ของคุณแล้ว'));
+async function saveDrive(f) {
+  try {
+    await writeDrive(f.token, f.id, { v: 1, code: sync.code, at: new Date().toISOString(), data: await sync.copy() });
+    markSaved();
+  } catch {
+    snackNow('เก็บใน Google Drive ไม่สำเร็จ ลองใหม่อีกครั้ง');
+  }
+}
+async function useDrive(f) {
+  try {
+    if (await sync.join(f.code)) snackNow('กู้ข้อมูลจากรหัสใน Google แล้ว');
+    else {
+      // บนเซิร์ฟเวอร์ไม่มีแล้ว ใช้สำเนาที่เก็บคู่กับรหัส
+      const c = f.data && (await sync.open(f.code, f.data).catch(() => null));
+      if (!c) return snackNow('รหัสใน Google เปิดข้อมูลไม่ได้แล้ว');
+      const now = merge(null, shared(s), c);
+      s = { ...s, use: null, meds: {}, own: {}, ...now };
+      if (!sync.on) await sync.create();
+      snackNow('กู้ข้อมูลจากสำเนาใน Google แล้ว');
+    }
+    s.ob = 1;
+    save();
+    keepMark('g');
+    render();
+  } catch {
+    snackNow('กู้ข้อมูลไม่สำเร็จ ตรวจเน็ตแล้วลองใหม่');
+  }
+}
+// กลับมาจากหน้า Google
+async function backFromGoogle() {
+  show('me');
+  gBusy = 'กำลังเช็กใน Google Drive';
+  syncView();
+  $('sy').scrollIntoView({ block: 'center' });
+  const { token, error } = await finishGoogle();
+  let file = null,
+    bad = error;
+  if (token) {
+    try {
+      const r = await readDrive(token);
+      const code = r && (await readCode(r.code));
+      file = { token, id: r?.id, code, data: r?.data };
+    } catch {
+      bad = 'drive';
+    }
+  }
+  gBusy = '';
+  if (bad)
+    snackNow(
+      {
+        cancel: 'ยกเลิกการเข้า Google แล้ว',
+        scope: 'ต้องติ๊กอนุญาตให้เก็บข้อมูลของแอปใน Drive ก่อน ลองอีกครั้ง',
+        state: 'การเข้า Google หมดเวลาหรือเปิดจากคนละหน้าต่าง ลองอีกครั้ง',
+      }[bad] || 'ติดต่อ Google ไม่ได้ ลองใหม่อีกครั้ง',
+    );
+  // เครื่องใหม่ที่ยังไม่ได้เริ่มใช้: มีรหัสก็กู้เลย
+  else if (!s.ob) {
+    if (file.code) await useDrive(file);
+    else {
+      snackNow('ยังไม่มีรหัส Meehaeng ในบัญชี Google นี้');
+      return start();
+    }
+  } else if (file.code && file.code !== sync.code) {
+    gFile = file;
+    syOpen = 'gask';
+  } else {
+    if (!sync.on) await sync.create();
+    await saveDrive(file);
+  }
+  if (page === 'me') me();
 }
 async function syncDo(k) {
   const say = (t) => ($('sye').textContent = t);
-  if (k === 'back') syOpen = '';
-  if (k === 'join' || k === 'erase') syOpen = k;
+  if (k === 'back') {
+    syOpen = '';
+    gFile = null;
+    $('pwc').value = $('syi').value = '';
+  }
+  if (k === 'join' || k === 'erase' || k === 'rotate') syOpen = k;
+  if (k === 'passok') {
+    keepMark('p');
+    syOpen = '';
+    snackNow('เยี่ยม เครื่องหายก็กู้ข้อมูลได้แล้ว');
+  }
+  if (k === 'pass') {
+    syOpen = k;
+    $('pwu').value = `Meehaeng${s.name ? ` (${s.name})` : ''}`;
+    $('pwc').value = pretty(sync.code);
+  }
+  if (k === 'google') {
+    gBusy = 'กำลังไปหน้า Google';
+    syncView();
+    return goGoogle().catch(() => {
+      gBusy = '';
+      snackNow('เปิดหน้า Google ไม่ได้');
+    });
+  }
+  if (k === 'gjoin' || k === 'gover') {
+    const f = gFile;
+    gFile = null;
+    syOpen = '';
+    if (f) await (k === 'gjoin' ? useDrive(f) : saveDrive(f));
+  }
+  if (k === 'rotate2') {
+    try {
+      await sync.rotate();
+      syOpen = '';
+      snackNow('เปลี่ยนรหัสแล้ว รหัสเก่าใช้ไม่ได้อีก อย่าลืมเก็บรหัสใหม่');
+    } catch {
+      snackNow('เปลี่ยนไม่สำเร็จ ยังใช้รหัสเดิมอยู่ ตรวจเน็ตแล้วลองใหม่');
+    }
+  }
   if (k === 'create') await sync.create();
   if (k === 'stop') {
     // รหัสอาจอยู่ที่เครื่องนี้เครื่องเดียว จึงให้เห็นรหัสก่อนหยุด
@@ -2501,9 +2657,32 @@ const openJoin = (code = '') => {
   free = true;
   $('sy').scrollIntoView({ block: 'center' });
 };
-$('syi').addEventListener('keydown', (e) => {
-  if (e.key === 'Enter') syncDo('join2');
-});
+$('syj').onsubmit = (e) => {
+  e.preventDefault();
+  syncDo('join2');
+};
+$('sye0').onclick = () => {
+  const on = $('syi').type === 'password';
+  $('syi').type = on ? 'text' : 'password';
+  $('sye0').textContent = on ? 'ซ่อนรหัส' : 'แสดงรหัส';
+  $('sye0').setAttribute('aria-pressed', on);
+};
+// ให้ตัวจัดการรหัสผ่านถามบันทึก: Chrome มีคำสั่งตรง ตัวอื่นจะถามเมื่อส่งฟอร์มแล้วหน้าเปลี่ยน
+$('pwf').onsubmit = async (e) => {
+  e.preventDefault();
+  const id = $('pwu').value.trim() || 'Meehaeng',
+    password = $('pwc').value;
+  if ((await readCode(password)) !== sync.code) return snackNow('รหัสในช่องถูกแก้ไป กดปิดแล้วเปิดใหม่');
+  if (window.PasswordCredential) {
+    try {
+      await navigator.credentials.store(new PasswordCredential({ id, name: 'Meehaeng', password }));
+    } catch {}
+  }
+  try {
+    sessionStorage.setItem('imm1-pass', '1');
+  } catch {}
+  location.replace('./');
+};
 // ช่องข้อมูลใช้ร่วมกันทั้งหน้าต้อนรับและหน้าฉัน
 const fillin = () => {
   for (const e of document.querySelectorAll('[data-start]')) {
@@ -2586,7 +2765,7 @@ function me() {
 $('me').addEventListener('change', typed);
 $('ob').addEventListener('change', typed);
 $('me').addEventListener('keydown', (e) => {
-  if (e.key === 'Enter' && e.target.matches('input')) e.target.blur();
+  if (e.key === 'Enter' && e.target.matches('input') && !e.target.form) e.target.blur();
 });
 $('me').onclick = (e) => {
   const b = e.target.closest('button');
@@ -3529,7 +3708,8 @@ addEventListener('appinstalled', () => {
 if (where() === 'installed') navigator.storage?.persist?.().catch(() => {});
 if (!s.ob) {
   // แนะนำให้ติดตั้งก่อนเริ่มจด จะได้ไม่ต้องย้ายข้อมูล
-  if (nag() && !location.hash.startsWith('#sync=')) openInstall('today');
+  if (nag() && !location.hash.startsWith('#sync=') && !fromGoogle()) openInstall('today');
+  else if (fromGoogle()) backFromGoogle();
   else start();
 }
 setTimeout(banner, 900);
@@ -3544,6 +3724,20 @@ const fromLink = async () => {
 };
 fromLink();
 addEventListener('hashchange', fromLink);
+if (s.ob && fromGoogle()) backFromGoogle();
+if (SYNC)
+  googleReady().then((ok) => {
+    gOn = ok;
+    if (page === 'me') syncView();
+  });
+try {
+  if (sessionStorage.getItem('imm1-pass')) {
+    sessionStorage.removeItem('imm1-pass');
+    syOpen = 'passed';
+    show('me');
+    $('sy').scrollIntoView({ block: 'center' });
+  }
+} catch {}
 // มีเวอร์ชันใหม่: ถามเว็บตอนเปิดแอป ตอนกลับมาที่แอป และทุก 30 นาที ไม่รีเฟรชให้เองเพราะอาจกำลังกรอกอยู่
 function upView() {
   const busy = ['ob', 'scan', 'med', 'own', 'inst'].includes(page);
@@ -3594,6 +3788,7 @@ const at = APP.deployed && new Date(APP.deployed);
 $('ver2').textContent =
   `เวอร์ชัน ${APP.version}${at ? ` · deploy ${at.toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: 'numeric' })} ${at.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' })} น.` : ' · เครื่องพัฒนา'}${APP.commit ? ` · ${APP.commit}` : ''}`;
 if (!SYNC) $('sy').hidden = $('sy').previousElementSibling.hidden = true;
+if (SYNC) codeDot();
 const syncTick = () => !document.hidden && sync.on && sync.now();
 syncTick();
 // คนที่ใช้มาก่อนมีระบบนี้ เปิดให้และบอกให้รู้
