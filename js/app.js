@@ -1773,7 +1773,7 @@ const btn = (k, t, go = '') => `<button class="${go || 'pill'}" id="sy-${k}" dat
 function syncView() {
   if (!SYNC) return;
   const on = sync.on,
-    joining = !on && syOpen === 'join',
+    joining = syOpen === 'join',
     when = sync.at ? new Date(sync.at).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' }) : '';
   $('sys').textContent = on
     ? {
@@ -1781,23 +1781,29 @@ function syncView() {
         offline: 'ออฟไลน์อยู่ จะ sync ให้เมื่อกลับมาต่อเน็ต',
         error: 'ยัง sync ไม่ได้ ข้อมูลในเครื่องยังอยู่ครบ จะลองใหม่ให้เอง',
         unreadable: 'อ่านข้อมูลใน sync ไม่ได้ อาจมาจากแอปรุ่นใหม่กว่า ลองรีเฟรชหน้า',
-      }[syState] || (when ? `ข้อมูลตรงกันแล้ว เมื่อ ${when}` : 'เปิด sync แล้ว')
+      }[syState] ||
+      (when
+        ? `เก็บขึ้นเซิร์ฟเวอร์ล่าสุด ${when} แบบเข้ารหัส${sync.seen ? '' : ' จดรหัสไว้ด้วย ถ้าเครื่องหายต้องใช้รหัสนี้กู้ข้อมูล'}`
+        : 'เปิด sync แล้ว')
     : syState === 'gone'
       ? 'ข้อมูล sync ถูกลบจากอีกเครื่องแล้ว จึงหยุด sync ข้อมูลในเครื่องนี้ยังอยู่'
       : 'ให้ iPhone กับ Mac เห็นข้อมูลเดียวกัน ไม่ต้องสมัคร ข้อมูลถูกเข้ารหัสในเครื่องก่อนส่ง เราเปิดอ่านไม่ได้';
   $('syq').hidden = !(on && syOpen === 'share');
   $('syj').hidden = !joining;
   const focus = document.activeElement?.id;
-  $('syb').innerHTML = on
-    ? syOpen === 'erase'
-      ? '<p>ลบข้อมูล sync บนเซิร์ฟเวอร์และหยุด sync ทุกเครื่อง ข้อมูลในแต่ละเครื่องยังอยู่</p>' +
-        btn('erase2', 'ลบเลย', 'pill bad') +
-        btn('back', 'ไม่ลบ')
-      : syOpen === 'share'
-        ? btn('copy', 'คัดลอกรหัส') + btn('back', 'ซ่อนรหัส')
-        : btn('share', 'เชื่อมอีกเครื่อง') + btn('stop', 'หยุด sync เครื่องนี้') + btn('erase', 'ลบข้อมูลบนเซิร์ฟเวอร์')
-    : joining
-      ? btn('join2', 'เชื่อมเครื่องนี้') + btn('back', 'ยกเลิก')
+  $('syb').innerHTML = joining
+    ? btn('join2', 'เชื่อมเครื่องนี้') + btn('back', 'ยกเลิก')
+    : on
+      ? syOpen === 'erase'
+        ? '<p>ลบข้อมูล sync บนเซิร์ฟเวอร์และหยุด sync ทุกเครื่อง ข้อมูลในแต่ละเครื่องยังอยู่</p>' +
+          btn('erase2', 'ลบเลย', 'pill bad') +
+          btn('back', 'ไม่ลบ')
+        : syOpen === 'share'
+          ? btn('copy', 'คัดลอกรหัส') + btn('back', 'ซ่อนรหัส')
+          : btn('share', sync.seen ? 'เชื่อมอีกเครื่อง' : 'ดูรหัสและเชื่อมอีกเครื่อง') +
+            btn('join', 'ใส่รหัสจากเครื่องอื่น') +
+            btn('stop', 'หยุด sync เครื่องนี้') +
+            btn('erase', 'ลบข้อมูลบนเซิร์ฟเวอร์')
       : btn('create', 'เปิด sync') + btn('join', 'ใส่รหัสจากเครื่องอื่น');
   if (focus?.startsWith('sy-')) $(focus)?.focus({ preventScroll: true });
 }
@@ -1835,6 +1841,7 @@ async function syncDo(k) {
   }
   if (k === 'share') {
     syOpen = k;
+    sync.markSeen();
     $('syc').textContent = pretty(sync.code);
     $('syqr').innerHTML = '';
     try {
@@ -1965,8 +1972,10 @@ const fresh0 = () => !s.okf && !s.log.length && !Object.keys(s.stock).length;
 const OB = () => [
   {
     q: 'สวัสดี เราชื่อน้องอิ่ม',
-    p: '<span class="wm">Meehaeng<small>มีแฮง</small></span>กินอาหารเสริม 1 อย่าง ต้นไม้บนหัวเราโต 1 ขั้น<br>กินครบทั้งวัน ดอกไม้บาน',
-    b: SYNC && !sync.on ? '<button class="pill" data-k="join" id="ob-join">เคยใช้แล้ว ใส่รหัสจากเครื่องอื่น</button>' : '',
+    p:
+      '<span class="wm">Meehaeng<small>มีแฮง</small></span>กินอาหารเสริม 1 อย่าง ต้นไม้บนหัวเราโต 1 ขั้น<br>กินครบทั้งวัน ดอกไม้บาน' +
+      (SYNC ? '<small id="obpv">สำรองข้อมูลแบบเข้ารหัส เราอ่านไม่ได้ ปิดได้ในหน้าฉัน</small>' : ''),
+    b: SYNC && !s.ob ? '<button class="pill" data-k="join" id="ob-join">เคยใช้แล้ว ใส่รหัสจากเครื่องอื่น</button>' : '',
     g: grown ? 'ไปต่อ' : 'ลองป้อนเราดู',
   },
   {
@@ -2009,6 +2018,7 @@ const finish = (old) => {
   s.ob = 1;
   clearInterval(gt);
   save();
+  if (SYNC) sync.auto();
   show(old ? 'shelf' : 'today');
   if (old) {
     all = true;
@@ -2391,14 +2401,17 @@ const fromLink = async () => {
   if (!SYNC || !location.hash.startsWith('#sync=')) return;
   const code = await readCode(location.hash);
   history.replaceState(null, '', location.pathname + location.search);
-  if (code && !sync.on) openJoin(code);
-  else if (code) snackNow('เครื่องนี้เปิด sync อยู่แล้ว ถ้าจะใช้รหัสใหม่ ให้หยุด sync ก่อน');
+  if (!code) return;
+  if (code === sync.code) snackNow('เครื่องนี้ใช้รหัสนี้อยู่แล้ว');
+  else openJoin(code);
 };
 fromLink();
 addEventListener('hashchange', fromLink);
 if (!SYNC) $('sy').hidden = $('sy').previousElementSibling.hidden = true;
 const syncTick = () => !document.hidden && sync.on && sync.now();
 syncTick();
+// คนที่ใช้มาก่อนมีระบบนี้ เปิดให้และบอกให้รู้
+if (SYNC && s.ob) sync.auto().then((made) => made && snackNow('เก็บข้อมูลขึ้นเซิร์ฟเวอร์แบบเข้ารหัสให้แล้ว ดูรหัสหรือปิดได้ในหน้าฉัน'));
 setInterval(syncTick, 6e4);
 document.addEventListener('visibilitychange', syncTick);
 addEventListener('online', syncTick);

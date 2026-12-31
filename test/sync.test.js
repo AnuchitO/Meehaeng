@@ -129,3 +129,54 @@ test('รหัสที่ไม่มีข้อมูล เชื่อม�
   assert.equal(await b.sync.join(await newCode()), false);
   assert.equal(b.sync.on, false);
 });
+
+test('เปิดให้เองครั้งเดียว และไม่เปิดซ้ำหลังผู้ใช้หยุด', async () => {
+  const srv = server();
+  const a = device(srv);
+  a.take('mp');
+  assert.equal(await a.sync.auto(), true);
+  assert.equal(srv.rows.size, 1);
+  assert.equal(await a.sync.auto(), false);
+  a.sync.forget();
+  assert.equal(await a.sync.auto(), false);
+  assert.equal(a.sync.on, false);
+});
+
+test('เปิดเองตอนออฟไลน์ แล้วเก็บให้เมื่อเน็ตกลับมา', async () => {
+  const srv = server();
+  srv.down = true;
+  const a = device(srv);
+  a.take('mp');
+  await a.sync.auto();
+  assert.equal(a.status, 'error');
+  srv.down = false;
+  await a.sync.now();
+  assert.equal(a.status, 'ok');
+  assert.equal(srv.rows.size, 1);
+});
+
+test('สองเครื่องที่เปิดเองแยกกัน เชื่อมแล้วเหลือกล่องเดียวและข้อมูลครบ', async () => {
+  const srv = server();
+  const [a, b] = [device(srv), device(srv)];
+  a.take('mp');
+  b.take('mc');
+  await a.sync.auto();
+  await b.sync.auto();
+  a.sync.markSeen();
+  assert.equal(await b.sync.join(a.sync.code), true);
+  await a.sync.now();
+  assert.equal(srv.rows.size, 1);
+  assert.deepEqual(a.state.days[D].t, { mp: 1, mc: 1 });
+  assert.ok(same(a.state, b.state));
+  assert.ok(a.sync.seen);
+});
+
+test('ไม่ลบกล่องเดิมที่เครื่องอื่นอาจใช้อยู่', async () => {
+  const srv = server();
+  const [a, b] = [device(srv), device(srv)];
+  await a.sync.auto();
+  await b.sync.auto();
+  b.sync.markSeen();
+  await b.sync.join(a.sync.code);
+  assert.equal(srv.rows.size, 2);
+});

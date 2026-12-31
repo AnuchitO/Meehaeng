@@ -11,13 +11,15 @@ export function createSync({ url }, memory, app, onStatus = () => {}, http = (..
   let again = false;
 
   const keep = (v) => memory.store((m = v));
+  // บันทึกความคืบหน้าของรหัสเดิม
+  const step = (v) => keep({ code: m.code, at: m.at, seen: m.seen, ...v });
 
   // คืน null เมื่ออีกเครื่องเขียนไปก่อนแล้ว
-  async function call(method, body) {
+  async function call(method, body, who = keys) {
     const res = await http(url, {
       method,
       cache: 'no-store',
-      headers: { 'x-vault-token': keys.token, 'content-type': 'application/json' },
+      headers: { 'x-vault-token': who.token, 'content-type': 'application/json' },
       body: body && JSON.stringify(body),
     });
     if (res.status === 409) return null;
@@ -37,7 +39,7 @@ export function createSync({ url }, memory, app, onStatus = () => {}, http = (..
       if (m.ver) return 'gone';
       const mine = app.get();
       if (!(await call('PUT', { version: 1, data: await seal(keys.key, mine) }))) return 'retry';
-      keep({ ...m, base: mine, ver: 1 });
+      step({ base: mine, ver: 1 });
       return 'ok';
     }
     let remote = m.base;
@@ -55,7 +57,7 @@ export function createSync({ url }, memory, app, onStatus = () => {}, http = (..
       const next = merge(m.base, local, remote);
       // ส่งสำเนาให้แอป ไม่อย่างนั้นการแก้ข้อมูลจะไปแก้ base ด้วย แล้วจะไม่รู้ว่ามีอะไรเปลี่ยน
       if (!same(next, local)) app.set(structuredClone(next));
-      keep({ code: m.code, base: remote, ver: row.version, at: m.at });
+      step({ base: remote, ver: row.version });
     }
     const mine = app.get();
     if (same(mine, remote)) return 'ok';
@@ -63,7 +65,7 @@ export function createSync({ url }, memory, app, onStatus = () => {}, http = (..
     const data = await seal(keys.key, mine);
     keep({ ...m, pend: { ver, state: mine } });
     if (!(await call('PUT', { version: ver, data }))) return 'retry';
-    keep({ code: m.code, base: mine, ver, at: m.at });
+    step({ base: mine, ver });
     return 'ok';
   }
 
@@ -93,6 +95,20 @@ export function createSync({ url }, memory, app, onStatus = () => {}, http = (..
     get at() {
       return m?.at;
     },
+    // ผู้ใช้เคยเห็นรหัสแล้วหรือยัง ถ้ายัง ข้อมูลจะกู้ไม่ได้เมื่อเครื่องหาย
+    get seen() {
+      return !!m?.seen;
+    },
+    markSeen() {
+      if (m?.code) keep({ ...m, seen: true });
+    },
+    // เปิดให้เองครั้งแรก ถ้าผู้ใช้เคยสั่งหยุดหรือลบไว้จะไม่เปิดซ้ำ
+    async auto() {
+      m ??= memory.load();
+      if (m) return false;
+      await api.create();
+      return true;
+    },
     now() {
       if (!m?.code) return Promise.resolve();
       if (running) {
@@ -115,19 +131,24 @@ export function createSync({ url }, memory, app, onStatus = () => {}, http = (..
     },
     // ตรวจว่ารหัสมีข้อมูลจริงก่อน แล้วจึงรวมกับข้อมูลในเครื่องนี้
     async join(code) {
-      keys = await openKeys(code);
-      const row = await read();
-      if (!row) return false;
-      keep({ code, base: null, ver: 0 });
+      if (m?.code === code) return true;
+      const next = await openKeys(code);
+      if (!(await call('GET', undefined, next)).version) return false;
+      // กล่องเดิมที่แอปเปิดให้เองและยังไม่มีเครื่องอื่นใช้ ลบทิ้งได้หลังรวมเสร็จ
+      const old = m?.code && !m.seen ? await openKeys(m.code) : null;
+      while (running) await running;
+      keys = next;
+      keep({ code, base: null, ver: 0, seen: true });
       await api.now();
+      if (old && m?.ver) await call('DELETE', undefined, old).catch(() => {});
       return true;
     },
     forget() {
       keys = null;
-      keep(null);
+      keep({ off: true });
     },
     async erase() {
-      if (running) await running;
+      while (running) await running;
       keys ??= await openKeys(m.code);
       await call('DELETE');
       api.forget();

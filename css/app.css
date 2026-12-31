@@ -2178,3 +2178,22 @@ body.ob #nav {
   margin: 0 auto;
   background: #ffffff90;
 }
+
+#obpv {
+  display: block;
+  margin-top: 10px;
+  font-size: 14px;
+}
+
+#obp .wm {
+  margin: 0 0 6px;
+}
+#ob[data-n='0'] #obp {
+  margin-bottom: 8px;
+}
+#ob[data-n='0'] #obb {
+  margin-bottom: 8px;
+}
+#ob #obpv {
+  margin-top: 4px;
+}
