@@ -2610,3 +2610,178 @@ body.ty #inb {
   margin-top: 8px;
   padding: 0 4px;
 }
+
+#vs {
+  display: flex;
+  margin-bottom: 16px;
+}
+#vs[hidden] {
+  display: none;
+}
+#vs button {
+  flex: 1;
+}
+#wk table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  table-layout: fixed;
+}
+#wk thead td {
+  width: 38%;
+}
+#wk thead th {
+  padding: 6px 0;
+  font:
+    500 15px/1.2 Mitr,
+    'Noto Sans Thai',
+    sans-serif;
+  text-align: center;
+}
+#wk thead th:nth-child(2) {
+  border-radius: 14px 0 0 14px;
+}
+#wk thead th:last-child {
+  border-radius: 0 14px 14px 0;
+}
+#wk small {
+  display: block;
+  font:
+    400 13px/1.25 'Noto Sans Thai',
+    sans-serif;
+}
+.d-m {
+  background: #a5e3d3;
+}
+.d-n {
+  background: #9adcf8;
+}
+.d-e {
+  background: #ffbda3;
+}
+.d-z {
+  background: #cbc3f4;
+}
+#wk .gp th {
+  padding: 14px 0 6px;
+  text-align: left;
+  font-weight: 400;
+}
+#wk .gp div {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+#wk .gp b {
+  font:
+    500 18px Mitr,
+    'Noto Sans Thai',
+    sans-serif;
+}
+.dy {
+  display: flex;
+  gap: 3px;
+}
+.dy u {
+  display: grid;
+  place-items: center;
+  width: 25px;
+  height: 25px;
+  border-radius: 50%;
+  background: var(--ink);
+  color: #fff;
+  font-size: 12px;
+  text-decoration: none;
+}
+.dy.no u {
+  background: none;
+  color: var(--ink);
+  border: 1.5px dashed #8494a5;
+}
+#wk tbody tr:not(.gp) > * {
+  border-top: 1px solid #e3e8ed;
+  padding: 0;
+  height: 50px;
+}
+#wk tbody tr:not(.gp) {
+  cursor: pointer;
+}
+#wk tbody button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 50px;
+  padding: 6px 0;
+  background: none;
+  text-align: left;
+}
+#wk .i {
+  width: 28px;
+  height: 30px;
+  flex: none;
+}
+#wk button span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+#wk button b {
+  display: block;
+  font:
+    500 15px/1.25 Mitr,
+    'Noto Sans Thai',
+    sans-serif;
+}
+#wk tbody td,
+#wk tfoot td {
+  text-align: center;
+}
+#wk td i {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  margin: auto;
+  border-radius: 50%;
+  font:
+    500 17px Mitr,
+    sans-serif;
+}
+#wk td i + small {
+  margin-top: 1px;
+}
+#wk tfoot th,
+#wk tfoot td {
+  border-top: 2px solid var(--ink);
+  padding: 10px 0;
+  font:
+    500 15px Mitr,
+    'Noto Sans Thai',
+    sans-serif;
+  text-align: left;
+}
+#wk tfoot td {
+  text-align: center;
+}
+#wk tfoot b {
+  font-size: 19px;
+  font-weight: 500;
+}
+#wk p {
+  margin-top: 10px;
+  font-size: 14px;
+}
+
+#wk thead th,
+#wk thead td {
+  position: sticky;
+  top: env(safe-area-inset-top, 0px);
+  z-index: 2;
+}
+#wk thead td {
+  background: #fff;
+}
+#wk thead th:nth-child(5) {
+  font-size: 13px;
+}

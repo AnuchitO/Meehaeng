@@ -18,7 +18,7 @@ import {
   UNITS,
   uses,
 } from './catalog.js';
-import { FOOD, GAPS, WHEN, activeOn, dosesOn, esc, hhmm, planDay, tabOf, waitUntil } from './meds.js';
+import { FOOD, GAPS, MEAL, WHEN, activeOn, dosesOn, esc, hhmm, planDay, tabOf, timeOf, waitUntil } from './meds.js';
 import { SYNC } from './config.js';
 import { pretty, readCode } from './crypto.js';
 import { canPush, push as bell } from './push.js';
@@ -184,6 +184,8 @@ const art = {
 const artOf = (id) =>
   art[id] ||
   '<rect x="5" y="11" width="28" height="17" rx="8.500" fill="#2f9c8f"/><path d="M19 11h5.500a8.500 8.500 0 0 1 0 17H19z" fill="#d9f2ee"/>';
+const MEDI =
+  '<svg class="i" viewBox="0 0 38 40" aria-hidden="true"><rect x="5" y="11" width="28" height="17" rx="8.500" fill="#fff" stroke="#17293b" stroke-width="2"/><path d="M19 11h5.500a8.500 8.500 0 0 1 0 17H19z" fill="#ff7d98" stroke="#17293b" stroke-width="2"/></svg>';
 const icon = (id) => `<svg class="i" viewBox="0 0 38 40" aria-hidden="true">${artOf(id)}</svg>`;
 const POS = [
   [142, 232],
@@ -797,6 +799,80 @@ function plan() {
   );
   return { q, a, due };
 }
+// หน้าของมีสองมุมมอง: กินเมื่อไร (ตาราง) กับ เหลือเท่าไร จำอันที่เลือกล่าสุดไว้
+const VKEY = 'imm1-shelf';
+let shelfV = 'plan';
+try {
+  if (localStorage.getItem(VKEY) === 'stock') shelfV = 'stock';
+} catch {}
+const setShelf = (v) => {
+  shelfV = v;
+  try {
+    localStorage.setItem(VKEY, v);
+  } catch {}
+};
+// ของเป็นแถว เวลาเป็นช่อง แยกกลุ่มตามวันที่กิน
+function week() {
+  const own = (i) => Object.keys(S).filter((k) => S[k].all.includes(i)),
+    items = Object.keys(I).filter(uses),
+    daily = items.filter((i) => I[i].per),
+    lift = items.filter((i) => !I[i].per),
+    meds = Object.entries(s.meds || {})
+      .filter(([, m]) => !m.e || m.e >= today)
+      .sort(([, x], [, y]) => x.o - y.o),
+    cols = Object.keys(WHEN).filter((k) => k !== 'z' || meds.some(([, m]) => m.w.includes('z'))),
+    time = { ...MEAL };
+  for (const x of planDay(
+    s.meds,
+    today,
+    Object.keys(S).filter((k) => S[k].core.length),
+  ))
+    if (x.kind === 'sup') time[x.slot] = x.t;
+  const dot = (k, n, t) => `<td><i class="d-${k}">${n}</i>${t ? `<small>${t}</small>` : ''}</td>`,
+    row = (id, pic, name, sub, cell) =>
+      `<tr id="w-${id}" data-w="${id}"><th scope="row"><button id="wb-${id}">${pic}<span><b>${name}</b><small>${sub}</small></span></button></th>${cols.map(cell).join('')}</tr>`,
+    supRow = (i) =>
+      row(i, icon(i), I[i].n, `ครั้งละ ${I[i].u} ${I[i].unit}`, (k) =>
+        own(i).includes(k) ? dot(k, I[i].u) : '<td></td>',
+      ),
+    medRow = ([id, m]) =>
+      row(
+        id,
+        MEDI,
+        esc(m.n),
+        [
+          m.d && esc(m.d),
+          m.s > today && `เริ่ม ${th(new Date(m.s + 'T12:00'))}`,
+          m.e && `ถึง ${th(new Date(m.e + 'T12:00'))}`,
+        ]
+          .filter(Boolean)
+          .join(' ') || 'ตามฉลาก',
+        (k) => (m.w.includes(k) ? dot(k, m.d.match(/^[\d./½¼]{1,4}/)?.[0] || '✓', hhmm(timeOf(m, k))) : '<td></td>'),
+      ),
+    group = (name, all, rows, note) =>
+      rows.length
+        ? `<tbody><tr class="gp"><th colspan="${cols.length + 1}"><div><b>${name}${all ? ` ${note}` : ''}</b><span class="dy ${all ? '' : 'no'}" role="img" aria-label="${note}">${['จ', 'อ', 'พ', 'พฤ', 'ศ', 'ส', 'อา'].map((d) => `<u>${d}</u>`).join('')}</span></div>${all ? '' : `<small>${note}</small>`}</th></tr>${rows.join('')}</tbody>`
+        : '',
+    sum = (k) => daily.filter((i) => own(i).includes(k)).length + meds.filter(([, m]) => m.w.includes(k)).length;
+  $('wk').innerHTML =
+    items.length + meds.length
+      ? `<table><thead><tr><td></td>${cols.map((k) => `<th scope="col" class="d-${k}">${WHEN[k] === 'กลางวัน' ? 'บ่าย' : WHEN[k]}<small>${hhmm(time[k])}</small></th>`).join('')}</tr></thead>` +
+        group('ยา', true, meds.map(medRow), 'ทุกวัน') +
+        group('อาหารเสริม', true, daily.map(supRow), 'ทุกวัน') +
+        group('เสริมวันเวท', false, lift.map(supRow), 'เฉพาะวันที่เล่นเวท ไม่กินก็ได้') +
+        `<tfoot><tr><th scope="row">ทุกวันรวม</th>${cols.map((k) => `<td>${sum(k) ? `<b>${sum(k)}</b><small>อย่าง</small>` : '–'}</td>`).join('')}</tr></tfoot></table><p>ตัวเลขในวงคือจำนวนต่อครั้ง แตะชื่อเพื่อดูหรือแก้</p>`
+      : '<p>ยังไม่มีของในรายการ กดเพิ่มของด้านล่างได้เลย</p>';
+}
+function shelfView() {
+  const plan = shelfV === 'plan' && !all;
+  $('vs').hidden = all;
+  for (const b of $('vs').children) b.setAttribute('aria-pressed', b.dataset.v === shelfV);
+  $('wk').hidden = !plan;
+  $('sh').hidden = $('stock').hidden = plan;
+  if (!plan) return;
+  $('ord').hidden = $('hist').hidden = $('fresh').hidden = true;
+  week();
+}
 function stock() {
   const L = Object.entries(I)
     .map(([i, x]) => ({ i, x, l: left(i), dl: daysLeft(i) }))
@@ -885,6 +961,7 @@ function stock() {
     : `<li>${th(new Date(s.start + 'T12:00'))} ชุดแรก</li>`;
   const c = L.filter(low).length;
   $('nsl').innerHTML = c ? `<i aria-label="ใกล้หมด ${c} อย่าง">${c}</i>` : '';
+  shelfView();
 }
 // ต่อ 1 มื้อที่กิน อ่านจากฉลากหน้าเว็บ Amway ไทย (Double X = ครบ 3 สี)
 const NU = {
@@ -1851,6 +1928,26 @@ $('ord').onclick = (e) => {
   );
   block = e.timeStamp + 1200;
   bEl = $('got');
+};
+$('vs').onclick = (e) => {
+  const v = e.target.closest('button')?.dataset.v;
+  if (!v) return;
+  setShelf(v);
+  openI = '';
+  stock();
+};
+$('wk').onclick = (e) => {
+  const id = e.target.closest('tr[data-w]')?.dataset.w;
+  if (!id) return;
+  if (s.meds?.[id]) return openMed(id);
+  // ไปดูรายละเอียดของตัวนั้น เลื่อนให้เห็นทันที
+  setShelf('stock');
+  openI = id;
+  free = true;
+  stock();
+  const b = $('h-' + id);
+  b?.scrollIntoView({ block: 'center' });
+  b?.focus({ preventScroll: true });
 };
 $('jo').onclick = () => {
   free = true;
