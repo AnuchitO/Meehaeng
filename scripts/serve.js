@@ -3,6 +3,7 @@ import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { extname, join, normalize, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import * as vault from '../api/vault.js';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const PORT = +process.env.PORT || 4173;
@@ -16,7 +17,28 @@ const TYPES = {
   '.woff2': 'font/woff2',
 };
 
+// ใช้ header ชุดเดียวกับที่ Vercel ส่งจริง
+const HEADERS = Object.fromEntries(
+  JSON.parse(await readFile(join(ROOT, 'vercel.json'), 'utf8')).headers[0].headers.map((h) => [h.key, h.value]),
+);
+
+async function api(req, res) {
+  const run = vault[req.method];
+  if (!run) return res.writeHead(405).end();
+  const parts = [];
+  for await (const c of req) parts.push(c);
+  const out = await run(
+    new Request(`http://${req.headers.host}${req.url}`, {
+      method: req.method,
+      headers: req.headers,
+      body: parts.length ? Buffer.concat(parts) : undefined,
+    }),
+  );
+  res.writeHead(out.status, Object.fromEntries(out.headers)).end(await out.text());
+}
+
 createServer(async (req, res) => {
+  if (req.url.split('?')[0] === '/api/vault') return api(req, res);
   try {
     const path = decodeURIComponent(new URL(req.url, 'http://x').pathname);
     const file = normalize(join(ROOT, path.endsWith('/') ? `${path}index.html` : path));
@@ -30,6 +52,7 @@ createServer(async (req, res) => {
       throw new Error('blocked');
     const body = await readFile(file);
     res.writeHead(200, {
+      ...HEADERS,
       'content-type': TYPES[extname(file)] || 'application/octet-stream',
       'content-length': body.length,
       'cache-control': 'no-cache',
