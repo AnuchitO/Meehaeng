@@ -1,0 +1,15 @@
+{
+  "name": "meehaeng",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "A playful supplement and meal tracker in Thai. Your data stays in your own browser.",
+  "license": "MIT",
+  "scripts": {
+    "start": "node scripts/serve.js",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
