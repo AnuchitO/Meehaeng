@@ -1,0 +1,295 @@
+<!doctype html>
+<html lang="th">
+  <head>
+    <meta charset="utf-8" />
+    <title>มีแฮง Meehaeng</title>
+    <meta name="description" content="มีแฮง (Meehaeng) แอปจดอาหารเสริมและมื้ออาหาร ข้อมูลอยู่ในเครื่องคุณเท่านั้น" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#a5e3d3" />
+    <link rel="manifest" href="manifest.webmanifest" />
+    <link rel="icon" href="icons/icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="icons/icon-180.png" />
+    <link rel="stylesheet" href="css/app.css" />
+  </head>
+  <body>
+    <section id="stage" data-s="m">
+      <div class="w">
+        <div id="tabs"></div>
+        <div id="main">
+          <div>
+            <p id="say" role="status">หิวแล้ว ป้อนหน่อย</p>
+            <div id="pw">
+              <svg id="pet" viewBox="0 -86 360 396" role="img" aria-label="น้องอิ่ม มีใบบนหัวเท่าจำนวนที่กินวันนี้"></svg>
+              <p id="cnt"></p>
+            </div>
+          </div>
+          <div>
+            <button id="all">กินครบชุดเช้า</button>
+            <div id="yest" hidden>
+              <span></span><button id="y1">กินครบแล้ว</button><button id="y0">แค่นั้น</button
+              ><button id="y2">พักช่วงนั้น</button>
+            </div>
+            <div id="items"></div>
+            <div class="meal" id="meal"></div>
+            <div id="ask" hidden>
+              <h3>วันนี้รู้สึกมีแรงแค่ไหน</h3>
+              <div class="feel" id="feel0"></div>
+            </div>
+            <div id="quick">
+              <button id="lift">วันนี้เล่นเวท</button>
+              <button id="cof">เพิ่งดื่มกาแฟ/ชา</button>
+              <button id="undo">ย้อนกลับ</button>
+            </div>
+            <form id="nf">
+              <input
+                id="note"
+                autocomplete="off"
+                enterkeyhint="send"
+                aria-label="บอกว่ากินอะไรแล้ว"
+                placeholder="หรือพิมพ์ กินครบแล้ว ข้ามโปรตีน"
+              /><button>บอก</button>
+            </form>
+            <div id="ex"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+    <section id="prog">
+      <div class="w">
+        <div id="ph">
+          <h2 id="ver">สวนของคุณ</h2>
+          <div class="seg" id="rng">
+            <button id="r-d" data-v="d">7 วัน</button><button id="r-w" data-v="w">8 สัปดาห์</button>
+          </div>
+        </div>
+        <p id="why"></p>
+        <p id="demo">นี่คือข้อมูลตัวอย่าง ไม่ใช่ของคุณ</p>
+        <div id="now">
+          <svg id="big" viewBox="0 0 200 236" role="img" aria-label="ต้นไม้ในสวน โตขึ้นตามจำนวนที่กินในวันนั้น"></svg>
+          <div>
+            <div id="num"></div>
+            <p id="goal"></p>
+            <p class="dim">1 วันมี 1 ต้น กิน 1 อย่างโต 1 ขั้น ครบทุกอย่างออกดอก</p>
+            <p id="sum" style="margin-top: 8px"></p>
+          </div>
+        </div>
+        <div id="row"></div>
+        <div id="weeks"></div>
+        <p id="det" role="status"></p>
+        <div id="edit" hidden>
+          <div id="tg"></div>
+          <p class="dim">ลืมจดแตะเพิ่มได้ แต่ถ้าลืมกินจริง ไม่ต้องกินชดเชย</p>
+        </div>
+        <div id="pg">
+          <div>
+            <h3 id="fq"></h3>
+            <div class="feel" id="feel"></div>
+            <p class="dim" id="link"></p>
+          </div>
+          <div id="rb">
+            <h3>ตัวไหนกินสม่ำเสมอ 7 วันล่าสุด</h3>
+            <div id="rate"></div>
+          </div>
+        </div>
+        <p style="margin-top: 22px">
+          <span class="seg" id="src"
+            ><button id="s-me" data-v="0">ของฉัน</button><button id="s-ex" data-v="1">ดูตัวอย่าง 8 สัปดาห์</button></span
+          >
+        </p>
+      </div>
+    </section>
+    <section id="nut" hidden>
+      <div class="w">
+        <div class="seg" id="eh">
+          <button id="e-e" data-v="e">กินทั้งวัน</button><button id="e-n" data-v="n">สารอาหาร</button>
+        </div>
+        <div id="eat">
+          <h2>กินให้พอดีทั้งวัน</h2>
+          <svg id="cv" role="img" aria-label="กราฟความอิ่ม แบ่งกิน 4 ช่วงทำให้อยู่ในช่วงสบายทั้งวัน เทียบกับกินหนัก 2 มื้อที่จุกสลับหิว"></svg>
+          <div class="lg">
+            <span><i></i>แบ่ง 4 ช่วง</span><span><i class="b"></i>กินหนัก 2 มื้อ</span>
+          </div>
+          <h3 id="et"></h3>
+          <div id="ms"></div>
+          <p class="dim">
+            กราฟเป็นภาพอธิบาย ไม่ใช่ค่าที่วัดจากร่างกาย ปริมาณอิงสัดส่วนอาหารไทยวันละ 2,000 กิโลแคลอรี ของโรงพยาบาลศิริราช
+            ปรับเพิ่มสำหรับวันที่เล่นเวท ตั้งไว้สำหรับรักษาน้ำหนัก ถ้า 2 สัปดาห์แล้วน้ำหนักลดหรือยังหิว เพิ่มข้าวมื้อละ 1 ทัพพี
+            โปรตีนและพลังงานเป็นค่าประมาณ
+          </p>
+        </div>
+        <div id="nuw">
+          <h2>ร่างกายได้พอไหม</h2>
+          <div class="seg" id="ns">
+            <button id="ns-t" data-v="t">วันนี้</button><button id="ns-a" data-v="a">เฉลี่ย 7 วัน</button
+            ><button id="ns-p" data-v="p">ถ้ากินครบแผน</button>
+          </div>
+          <p id="nm" hidden style="margin-top: 16px">ยังไม่มีวันที่ผ่านมาให้เฉลี่ย พรุ่งนี้มาดูใหม่ได้</p>
+          <div id="nb">
+            <div id="nh">
+              <div id="bk"></div>
+              <div id="one" role="status"></div>
+            </div>
+            <h3>โปรตีน</h3>
+            <div id="pro"></div>
+            <h3>กินอะไรไปเท่าไร</h3>
+            <div class="nl" id="np"></div>
+            <details id="okd">
+              <summary>ดูทุกตัวเป็นตัวเลข</summary>
+              <div class="nl" id="nn"></div>
+            </details>
+          </div>
+          <p class="dim">
+            นับเฉพาะอาหารเสริม ไม่รวมอาหาร “ยังน้อย” จึงไม่ได้แปลว่าร่างกายขาด ปริมาณอ่านจากหน้าสินค้า Amway ไทย 30 ธ.ค. 2569
+            เทียบเกณฑ์สหรัฐสำหรับผู้ชาย 31–50 ปี (ค่าของไทยอาจต่างเล็กน้อย)
+          </p>
+          <p class="dim">เป็นข้อมูลเบื้องต้น ไม่ใช่คำวินิจฉัย ถ้ามีโรคประจำตัวหรือกินยาอยู่ ถามเภสัชกรก่อน</p>
+        </div>
+      </div>
+    </section>
+    <section class="w" id="shelf">
+      <div id="sh">
+        <h2>ของเหลือเท่าไร</h2>
+        <button class="pill" id="jo"></button>
+      </div>
+      <button class="pill" id="snap">ถ่ายรูปหรือสแกนของที่ซื้อมา</button>
+      <div id="fresh" hidden>
+        <span></span><button class="pill" id="f1">ถูกแล้ว</button><button class="pill" id="fo">มีของเก่าเหลือ</button>
+      </div>
+      <div id="stock"></div>
+      <div id="ord"></div>
+      <details id="hist">
+        <summary>ประวัติของเข้า</summary>
+        <ul id="hl"></ul>
+      </details>
+    </section>
+    <section id="me" hidden>
+      <div class="w">
+        <div id="mh">
+          <span id="mf"></span>
+          <div>
+            <h2 id="mn"></h2>
+            <p id="ms2"></p>
+          </div>
+        </div>
+        <div id="mt"></div>
+        <h3>ข้อมูลของคุณ</h3>
+        <div class="bx">
+          <div class="sr">
+            <span>ชื่อเล่น</span
+            ><input
+              class="nmi"
+              id="me-name"
+              data-in="name"
+              maxlength="20"
+              autocomplete="off"
+              enterkeyhint="done"
+              placeholder="ให้เราเรียกว่าอะไร"
+              aria-label="ชื่อเล่น"
+            />
+          </div>
+          <div class="sr">
+            <span>น้ำหนัก</span
+            ><span class="st"
+              ><button id="me-kg-m" data-b="kg" data-v="-1" aria-label="ลดน้ำหนัก">−</button
+              ><label
+                ><input
+                  id="me-kg"
+                  data-in="kg"
+                  type="number"
+                  inputmode="decimal"
+                  enterkeyhint="done"
+                  min="30"
+                  max="200"
+                  aria-label="น้ำหนัก"
+                />
+                กก.</label
+              ><button id="me-kg-a" data-b="kg" data-v="1" aria-label="เพิ่มน้ำหนัก">+</button></span
+            >
+          </div>
+          <div class="sr">
+            <span>ส่วนสูง</span
+            ><span class="st"
+              ><button id="me-cm-m" data-b="cm" data-v="-1" aria-label="ลดส่วนสูง">−</button
+              ><label
+                ><input
+                  id="me-cm"
+                  data-in="cm"
+                  type="number"
+                  inputmode="numeric"
+                  enterkeyhint="done"
+                  min="120"
+                  max="220"
+                  aria-label="ส่วนสูง"
+                />
+                ซม.</label
+              ><button id="me-cm-a" data-b="cm" data-v="1" aria-label="เพิ่มส่วนสูง">+</button></span
+            >
+          </div>
+        </div>
+        <h3>เป้าหมาย</h3>
+        <div class="gl">
+          <button id="me-keep" data-g="keep"><b>คงน้ำหนัก</b><span>กินพอดี ไม่จุก มีแรงทั้งวัน</span></button
+          ><button id="me-grow" data-g="grow"><b>เพิ่มกล้าม</b><span>เพิ่มข้าวมื้อหลักละ 1 ทัพพี และโปรตีนอีกนิด</span></button>
+        </div>
+        <h3>น้องอิ่มคิดให้จากข้อมูลนี้</h3>
+        <div class="bx" id="mr2"></div>
+        <h3>ข้อมูลในแอป</h3>
+        <details class="bk">
+          <summary>สำรองหรือย้ายข้อมูล</summary>
+          <p>คัดลอกเก็บไว้ในโน้ต แล้ววางกลับที่เครื่องอื่นได้</p>
+          <div class="ln"><button class="pill" id="bc1">คัดลอกข้อมูล</button><span id="bm" role="status"></span></div>
+          <textarea id="bt" rows="3" aria-label="ข้อมูลสำรอง" placeholder="วางข้อมูลที่คัดลอกไว้"></textarea
+          ><button class="pill" id="br">ใช้ข้อมูลนี้แทน</button>
+        </details>
+        <p style="margin-top: 8px"><button class="pill" id="again">ดูหน้าต้อนรับอีกครั้ง</button></p>
+        <p class="wm" style="font-size: 24px; margin: 28px 0 8px">Meehaeng<small>อยู่ดีมีแฮง</small></p>
+        <p class="dim">
+          ข้อมูลและรูปถ่ายอยู่ในเครื่องนี้เท่านั้น แอปไม่ส่งออกไปไหน ถ้าล้างข้อมูลเบราว์เซอร์จะหายไปด้วย จึงควรสำรองไว้<br />คีย์ลัด Mac: 1 2 3
+          เปลี่ยนช่วง, G กินครบ, N พิมพ์โน้ต, Z ย้อนกลับ
+        </p>
+      </div>
+    </section>
+    <section id="ob" hidden>
+      <div class="w">
+        <div id="obt">
+          <button id="obk">ย้อนกลับ</button>
+          <div id="obd" role="img"></div>
+          <button id="obx">ข้าม</button>
+        </div>
+        <p id="obs" role="status"></p>
+        <svg id="obm" viewBox="20 -86 320 400" aria-hidden="true"></svg>
+        <p id="obp"></p>
+        <div id="obb"></div>
+        <button class="go" id="obg"></button>
+      </div>
+    </section>
+    <section id="scan" hidden>
+      <div class="w">
+        <div id="sct"><button id="scx">ยกเลิก</button><button id="scm" hidden>ปิดกล้อง</button></div>
+        <h2 id="sch"></h2>
+        <p id="scp">ให้เห็นชื่อบนฉลากชัด ๆ ถ่ายรวมหลายขวดได้</p>
+        <video id="scv" playsinline muted hidden></video>
+        <div id="scb">
+          <label class="go" id="scl"><input id="scf" type="file" accept="image/*" multiple />ถ่ายหรือเลือกรูป</label
+          ><button class="go" id="scs">สแกนสด</button>
+        </div>
+        <p id="scr" role="status"></p>
+        <div class="bx" id="scg"></div>
+        <h3>แตะเพิ่มเอง</h3>
+        <div id="sca"></div>
+        <button class="go" id="scok"></button><button class="pill" id="sco">จดแล้วบอกระดับขวดที่เปิดอยู่</button>
+      </div>
+    </section>
+    <div id="toast" role="status" hidden><span></span><button class="pill" id="tu">ย้อนกลับ</button></div>
+    <nav id="nav" aria-label="เมนูหลัก">
+      <div>
+        <button id="n-today" data-p="today">วันนี้</button><button id="n-garden" data-p="garden">สวน</button
+        ><button id="n-nut" data-p="nut">อาหาร</button
+        ><button id="n-shelf" data-p="shelf">ของเหลือ<span id="nsl"></span></button
+        ><button id="n-me" data-p="me">ฉัน</button>
+      </div>
+    </nav>
+
+    <script type="module" src="js/app.js"></script>
+  </body>
+</html>
