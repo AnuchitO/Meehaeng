@@ -75,7 +75,8 @@ export async function openKeys(code) {
   return { key, token };
 }
 
-const AAD = enc.encode('meehaeng/v1');
+// รุ่น 2 เพิ่มข้อมูลยา แอปรุ่นเก่าจะเปิดไม่ได้ จึงไม่เผลอเขียนทับแล้วทำข้อมูลยาหาย
+const AAD = ['meehaeng/v2', 'meehaeng/v1'].map((t) => enc.encode(t));
 
 export async function seal(key, value) {
   const json = enc.encode(JSON.stringify(value));
@@ -83,7 +84,7 @@ export async function seal(key, value) {
   const plain = new Uint8Array(Math.ceil(json.length / PAD) * PAD).fill(32);
   plain.set(json);
   const iv = crypto.getRandomValues(new Uint8Array(12));
-  const body = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: AAD }, key, plain));
+  const body = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: AAD[0] }, key, plain));
   let bin = '';
   for (const part of [iv, body])
     for (let i = 0; i < part.length; i += 8192) bin += String.fromCharCode(...part.subarray(i, i + 8192));
@@ -93,10 +94,8 @@ export async function seal(key, value) {
 export async function unseal(key, text) {
   if (!text.startsWith('v1.')) throw new Error('unknown format');
   const all = Uint8Array.from(atob(text.slice(3)), (c) => c.charCodeAt(0));
-  const plain = await crypto.subtle.decrypt(
-    { name: 'AES-GCM', iv: all.subarray(0, 12), additionalData: AAD },
-    key,
-    all.subarray(12),
-  );
+  const open = (additionalData) =>
+    crypto.subtle.decrypt({ name: 'AES-GCM', iv: all.subarray(0, 12), additionalData }, key, all.subarray(12));
+  const plain = await open(AAD[0]).catch(() => open(AAD[1]));
   return JSON.parse(new TextDecoder().decode(plain));
 }

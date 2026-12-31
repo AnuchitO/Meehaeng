@@ -122,15 +122,21 @@ export const CORE = () => Object.keys(S).flatMap((k) => S[k].core.map((i) => k +
 // วันที่จดไว้ก่อนมีการเลือกรายการ นับด้วยชุดเดิม 7 อย่าง
 export const LEGACY = ['mp', 'mdx', 'mc', 'mb', 'mo', 'ndx', 'ep'];
 export const coreOf = (d) => d.c || (Object.keys(d.t).length ? LEGACY : CORE());
-export const total = (d) => coreOf(d).filter((k) => d.t[k]).length;
-export const goalOf = (d) => coreOf(d).length;
+// ยาของวันนั้น (ดู meds.js) นับเป็นอย่างละ 1 ขั้นเหมือนกัน
+let doses = [];
+export const setDoses = (keys) => {
+  doses = keys;
+};
+export const medsOf = (d) => d.mc || (Object.keys(d.t).length ? [] : doses);
+export const total = (d) => coreOf(d).filter((k) => d.t[k]).length + medsOf(d).filter((k) => d.r?.[k]).length;
+export const goalOf = (d) => coreOf(d).length + medsOf(d).length;
 export const isFull = (d) => goalOf(d) > 0 && total(d) === goalOf(d);
 
 // ขั้นของต้นไม้ 0–8 ครบทุกอย่าง = ออกดอกเสมอ ไม่ว่าจะกินวันละกี่อย่าง
 export const stage = (n, N) => {
   if (!N || !n) return 0;
   if (n >= N) return 8;
-  return N >= 7 ? Math.min(n, 7) : Math.max(1, Math.round((n / N) * 7));
+  return N === 7 || N === 8 ? n : Math.max(1, Math.round((n / N) * 7));
 };
 
 // ช่วงเวลาตามนาฬิกา: ก่อนเที่ยง = เช้า, ก่อนห้าโมงเย็น = บ่าย, หลังจากนั้น = เย็น

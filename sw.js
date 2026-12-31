@@ -9,6 +9,7 @@ const SHELL = [
   'js/config.js',
   'js/crypto.js',
   'js/label.js',
+  'js/meds.js',
   'js/parse.js',
   'js/scan.js',
   'js/state.js',

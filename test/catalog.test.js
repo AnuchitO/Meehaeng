@@ -1,6 +1,6 @@
 import test, { afterEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { CORE, coreOf, goalOf, isFull, setUsed, slotAt, stage, total } from '../js/catalog.js';
+import { CORE, coreOf, goalOf, isFull, setDoses, setUsed, slotAt, stage, total } from '../js/catalog.js';
 
 afterEach(() => setUsed(null));
 const at = (h, m = 0) => slotAt(new Date(2026, 11, 31, h, m));
@@ -43,4 +43,14 @@ test('ต้นไม้ออกดอกเมื่อครบ และโ�
       last = x;
     }
   }
+});
+
+test('ยานับรวมในเป้าของวัน และวันเก่าไม่เปลี่ยน', () => {
+  setUsed(['c']);
+  setDoses(['ra:m']);
+  assert.equal(goalOf({ t: {} }), 2);
+  assert.ok(!isFull({ t: taken('mc'), c: ['mc'], mc: ['ra:m'] }));
+  assert.ok(isFull({ t: taken('mc'), c: ['mc'], mc: ['ra:m'], r: { 'ra:m': 1 } }));
+  assert.equal(goalOf({ t: taken('mc'), c: ['mc'] }), 1);
+  setDoses([]);
 });

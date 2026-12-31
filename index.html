@@ -29,6 +29,7 @@
               <span></span><button id="y1">กินครบแล้ว</button><button id="y0">แค่นั้น</button
               ><button id="y2">พักช่วงนั้น</button>
             </div>
+            <div id="steps" hidden></div>
             <div id="items"></div>
             <div class="meal" id="meal"></div>
             <div id="ask" hidden>
@@ -38,6 +39,7 @@
             <div id="quick">
               <button id="lift">วันนี้เล่นเวท</button>
               <button id="cof">เพิ่งดื่มกาแฟ/ชา</button>
+              <button id="addmed">เพิ่มยา</button>
               <button id="undo">ย้อนกลับ</button>
             </div>
             <form id="nf">
@@ -225,7 +227,13 @@
               ><button id="me-cm-a" data-b="cm" data-v="1" aria-label="เพิ่มส่วนสูง">+</button></span
             >
           </div>
+          <div class="sr">
+            <span>วันเริ่ม</span><input class="nmi" id="me-start" data-start type="date" aria-label="วันเริ่ม" />
+          </div>
         </div>
+        <h3>ยาที่ต้องกิน</h3>
+        <div class="bx" id="ml"></div>
+        <button class="pill" id="me-med">เพิ่มยา</button>
         <h3>เป้าหมาย</h3>
         <div class="gl">
           <button id="me-keep" data-g="keep"><b>คงน้ำหนัก</b><span>กินพอดี ไม่จุก มีแรงทั้งวัน</span></button
@@ -284,6 +292,35 @@
         <p id="obp"></p>
         <div id="obb"></div>
         <button class="go" id="obg"></button>
+      </div>
+    </section>
+    <section id="med" hidden>
+      <div class="w">
+        <div id="mdt"><button id="mdx">ยกเลิก</button></div>
+        <h2 id="mdh"></h2>
+        <p>กรอกตามฉลากยาหรือที่หมอสั่ง</p>
+        <label for="md-n">ชื่อยา</label>
+        <input id="md-n" maxlength="30" autocomplete="off" enterkeyhint="next" placeholder="เช่น ยาความดัน" />
+        <label for="md-d">ครั้งละ</label>
+        <input id="md-d" maxlength="20" autocomplete="off" enterkeyhint="done" placeholder="1 เม็ด" />
+        <h3>กินตอนไหน</h3>
+        <div class="ch" id="md-w"></div>
+        <div id="mdf">
+          <h3>กับมื้ออาหาร</h3>
+          <div class="ch" id="md-r"></div>
+        </div>
+        <h3>ต้องเว้นห่างจากอาหารเสริมไหม</h3>
+        <div class="ch" id="md-g"></div>
+        <p id="mdg"></p>
+        <h3>กินกี่วัน</h3>
+        <div class="ch" id="md-e"></div>
+        <div id="mdl">
+          <label for="md-l">จำนวนวัน นับจากวันนี้</label
+          ><input id="md-l" type="number" inputmode="numeric" min="1" max="365" enterkeyhint="done" />
+        </div>
+        <div id="mdp" role="status"></div>
+        <button class="go" id="mdok">บันทึกยา</button>
+        <button class="pill" id="mdd">ลบยานี้</button>
       </div>
     </section>
     <section id="scan" hidden>

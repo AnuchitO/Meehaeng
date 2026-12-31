@@ -2,8 +2,9 @@
 import { I, S } from './catalog.js';
 
 const DAY = /^\d{4}-\d\d-\d\d$/;
-const FIELDS = ['start', 'days', 'stock', 'log', 'use', 'name', 'goal', 'kg', 'cm', 'okf', 'oky'];
+const FIELDS = ['start', 'days', 'stock', 'log', 'use', 'name', 'goal', 'kg', 'cm', 'okf', 'oky', 'meds'];
 const known = (k) => typeof k === 'string' && !!S[k[0]] && Object.hasOwn(I, k.slice(1));
+const dose = (k) => typeof k === 'string' && /^r[a-z0-9]{1,12}:[mnez]$/.test(k);
 const num = (v, lo, hi) => (Number.isFinite(+v) && +v >= lo && +v <= hi ? +v : undefined);
 const obj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 
@@ -11,6 +12,11 @@ function cleanDay(d) {
   const out = { t: {}, lift: !!d.lift, cof: num(d.cof, 0, 1e14) || 0 };
   for (const [k, v] of Object.entries(d.t)) if (known(k) && +v) out.t[k] = +v;
   if (Array.isArray(d.c) && d.c.every(known)) out.c = [...d.c];
+  if (Array.isArray(d.mc) && d.mc.every(dose)) out.mc = [...d.mc];
+  if (obj(d.r)) {
+    out.r = {};
+    for (const [k, v] of Object.entries(d.r)) if (dose(k) && +v) out.r[k] = +v;
+  }
   if (num(d.feel, 1, 5)) out.feel = Math.round(+d.feel);
   if (d.off) out.off = true;
   if (obj(d.f)) {
@@ -20,6 +26,23 @@ function cleanDay(d) {
       if (Array.isArray(z) && num(z[0], 1, 3)) out.f[k] = [Math.round(+z[0]), +z[1] || 0];
     }
   }
+  return out;
+}
+
+function cleanMed(m) {
+  const w = ['m', 'n', 'e', 'z'].filter((x) => Array.isArray(m.w) && m.w.includes(x));
+  if (typeof m.n !== 'string' || !m.n.trim() || !w.length || !DAY.test(m.s)) return null;
+  const out = {
+    n: m.n.trim().slice(0, 30),
+    d: String(m.d ?? '').slice(0, 20),
+    w,
+    r: ['b', 'w', 'a'].includes(m.r) ? m.r : 'a',
+  };
+  // ไม่มี g แปลว่ายังไม่ได้ถามเภสัชกร
+  if ([0, 2, 4, 6].includes(m.g)) out.g = m.g;
+  out.s = m.s;
+  if (DAY.test(m.e)) out.e = m.e;
+  out.o = num(m.o, 0, 1e6) || 0;
   return out;
 }
 
@@ -46,6 +69,13 @@ export function clean(o) {
   if (o.goal === 'keep' || o.goal === 'grow') out.goal = o.goal;
   if (num(o.kg, 30, 200)) out.kg = +o.kg;
   if (num(o.cm, 120, 220)) out.cm = +o.cm;
+  if (obj(o.meds)) {
+    out.meds = {};
+    for (const [id, m] of Object.entries(o.meds)) {
+      const x = /^r[a-z0-9]{1,12}$/.test(id) && obj(m) && cleanMed(m);
+      if (x) out.meds[id] = x;
+    }
+  }
   if (o.okf) out.okf = 1;
   if (DAY.test(o.oky)) out.oky = o.oky;
   return out;
@@ -85,7 +115,8 @@ const mergeDay = (l, r, b = { t: {} }) => {
     cof: three(b.cof, l.cof, r.cof, Math.max),
   };
   if (l.f || r.f) out.f = each(b.f, l.f, r.f, (x, y) => (y[1] > x[1] ? y : x));
-  for (const k of ['c', 'feel', 'off']) {
+  if (l.r || r.r) out.r = each(b.r, l.r, r.r, Math.min);
+  for (const k of ['c', 'mc', 'feel', 'off']) {
     const v = three(b[k], l[k], r[k], (x, y) => x ?? y);
     if (v !== undefined) out[k] = v;
   }
@@ -124,7 +155,7 @@ export function merge(base, local, remote) {
   const b = base || {};
   const side = (l, r) => (join ? (r ?? l) : (l ?? r));
   const out = {
-    start: local.start < remote.start ? local.start : remote.start,
+    start: three(b.start, local.start, remote.start, (x, y) => (x < y ? x : y)),
     days: each(b.days, local.days, remote.days, mergeDay),
     stock: each(b.stock, local.stock, remote.stock, mergeStock(join)),
     log: mergeLog(b.log, local.log, remote.log, join),
@@ -133,6 +164,7 @@ export function merge(base, local, remote) {
     const v = three(b[k], local[k], remote[k], k === 'oky' ? (x = '', y = '') => (x > y ? x : y) : side);
     if (v !== undefined) out[k] = v;
   }
+  if (local.meds || remote.meds) out.meds = each(b.meds, local.meds, remote.meds, side);
   const u = three(b.use, local.use, remote.use, (l, r) =>
     join || !l || !r || !b.use ? side(l, r) : mergeUse(b.use, l, r),
   );

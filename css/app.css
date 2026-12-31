@@ -2197,3 +2197,213 @@ body.ob #nav {
 #ob #obpv {
   margin-top: 4px;
 }
+
+#steps {
+  display: grid;
+  gap: 6px;
+  margin-top: 12px;
+}
+#steps[hidden] {
+  display: none;
+}
+.stp {
+  display: grid;
+  grid-template-columns: 28px 48px 34px minmax(0, 1fr);
+  gap: 8px;
+  align-items: center;
+  min-height: 58px;
+  padding: 6px 12px;
+  border-radius: 18px;
+  background: #ffffffb0;
+  text-align: left;
+  font-weight: 400;
+}
+.stp.nx {
+  background: #fff;
+  box-shadow: 0 0 0 3px var(--ink);
+}
+.stp.ok {
+  background: #ffffff70;
+}
+.stp em {
+  width: 26px;
+  height: 26px;
+  border-radius: 99px;
+  background: var(--ink);
+  color: #fff;
+  font:
+    500 15px/26px Mitr,
+    sans-serif;
+  text-align: center;
+}
+.stp.ok em {
+  background: #1d6b3c;
+}
+.stp time {
+  font:
+    500 16px Mitr,
+    sans-serif;
+}
+.stp .i,
+.mdr .i {
+  width: 32px;
+  height: 34px;
+}
+.stp b {
+  display: block;
+  font:
+    500 17px/1.25 Mitr,
+    'Noto Sans Thai',
+    sans-serif;
+  overflow-wrap: anywhere;
+}
+.stp small {
+  display: block;
+  font-size: 14px;
+  line-height: 1.3;
+}
+.nxt small {
+  display: block;
+  font-size: 15px;
+  font-weight: 400;
+  line-height: 1.2;
+}
+#me-med {
+  margin-top: 8px;
+}
+.mdr {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr);
+  gap: 10px;
+  align-items: center;
+  flex: 1;
+  background: none;
+  text-align: left;
+  padding: 8px 0;
+  min-height: 60px;
+}
+.mdr b {
+  display: block;
+  font:
+    500 17px/1.3 Mitr,
+    'Noto Sans Thai',
+    sans-serif;
+  overflow-wrap: anywhere;
+}
+.mdr small {
+  display: block;
+  font-size: 14px;
+  line-height: 1.35;
+  font-weight: 400;
+}
+.up {
+  width: 44px;
+  height: 44px;
+  border-radius: 99px;
+  background: #eef2f5;
+  font-size: 20px;
+  flex: none;
+}
+.sr input[type='date'] {
+  width: min(190px, 52vw);
+  padding: 0 12px;
+  font-size: 16px;
+}
+#med {
+  min-height: calc(var(--vh, 1vh) * 100);
+  background: #dfe6fb;
+  padding: calc(10px + env(safe-area-inset-top, 0px)) 0 calc(28px + env(safe-area-inset-bottom, 0px));
+}
+#med .w {
+  max-width: 520px;
+}
+#mdt button {
+  background: none;
+  min-height: 44px;
+  padding: 0 4px;
+  font-size: 16px;
+}
+#med h2 {
+  margin: 6px 0 4px;
+  font-size: 28px;
+}
+#med h3,
+#med label {
+  display: block;
+  margin: 18px 0 8px;
+  font:
+    500 18px/1.3 Mitr,
+    'Noto Sans Thai',
+    sans-serif;
+}
+#med input {
+  width: 100%;
+  height: 54px;
+  border: 2px solid var(--ink);
+  border-radius: 18px;
+  padding: 0 16px;
+  background: #fff;
+  font-size: 18px;
+}
+.ch {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.ch button {
+  background: #fff;
+  border-radius: 99px;
+  min-height: 48px;
+  padding: 0 18px;
+  font-size: 16px;
+}
+.ch button[aria-pressed='true'] {
+  background: var(--ink);
+  color: #fff;
+}
+#mdg {
+  margin-top: 10px;
+  font-size: 15px;
+  min-height: 4.5em;
+}
+#mdp {
+  background: #fff;
+  border-radius: 22px;
+  padding: 14px 18px;
+  margin-top: 18px;
+}
+#mdp ol {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+}
+#mdp li {
+  padding: 5px 0;
+  overflow-wrap: anywhere;
+}
+#mdp time {
+  display: inline-block;
+  width: 60px;
+  font:
+    500 16px Mitr,
+    sans-serif;
+}
+#mdp .me {
+  font-weight: 600;
+}
+#mdok {
+  margin-top: 16px;
+}
+#mdd {
+  display: block;
+  margin: 12px auto 0;
+  background: none;
+  text-decoration: underline;
+  color: #a32a18;
+}
+#mdd[hidden] {
+  display: none;
+}
+body.ty #med {
+  padding-bottom: 62vh;
+}

@@ -62,3 +62,20 @@ test('ไม่รับข้อมูลที่แปลกปลอม', ()
   assert.deepEqual(c.days[D], { t: { mp: 5 }, lift: false, cof: 0 });
   assert.deepEqual([c.stock, c.use, c.kg], [{}, ['c'], undefined]);
 });
+
+test('ย้ายวันเริ่มให้ช้าลงได้ และเชื่อมเครื่องใหม่ใช้วันที่เก่ากว่า', () => {
+  const b = mk({ start: '2026-12-20' });
+  assert.equal(merge(b, mk({ start: '2027-01-01' }), b).start, '2027-01-01');
+  assert.equal(merge(null, mk({ start: '2027-01-01' }), b).start, '2026-12-20');
+});
+
+test('ยา: รวมจากสองเครื่อง ตรวจค่า และการลบไม่โผล่กลับ', () => {
+  const m = (n, o = {}) => ({ n, d: '1 เม็ด', w: ['m'], r: 'b', g: 4, s: D, o: 0, ...o });
+  const b = mk({ meds: { ra: m('A') } });
+  const out = merge(b, mk({ meds: { ra: m('A'), rb: m('B') } }), mk({ meds: {} }));
+  assert.deepEqual(Object.keys(out.meds), ['rb']);
+  const c = mk({ meds: { ra: m('A', { g: 3, r: 'zz', w: ['m', 'q'] }), 'x<': m('X'), rc: m('  ') } }).meds;
+  assert.deepEqual(c, { ra: { n: 'A', d: '1 เม็ด', w: ['m'], r: 'a', s: D, o: 0 } });
+  const day2 = (r) => mk({ days: { [D]: { t: {}, r, mc: ['ra:m', 'ra:e'] } } });
+  assert.deepEqual(merge(day2({}), day2({ 'ra:m': 5 }), day2({ 'ra:e': 9 })).days[D].r, { 'ra:m': 5, 'ra:e': 9 });
+});
