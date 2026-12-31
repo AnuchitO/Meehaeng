@@ -17,6 +17,7 @@ const SHELL = [
   'js/scan.js',
   'js/state.js',
   'js/sync.js',
+  'js/update.js',
   'js/version.js',
   'manifest.webmanifest',
 ];
@@ -48,6 +49,8 @@ const save = async (req, res) => {
 
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
+  // no-store คือการถามเว็บตรง ๆ ว่ามีเวอร์ชันใหม่ไหม ห้ามตอบจากของที่เก็บไว้
+  if (e.request.cache === 'no-store') return;
   if (e.request.method !== 'GET' || url.origin !== location.origin || url.pathname.startsWith('/api/')) return;
   const fixed = /\/(vendor|fonts|icons)\//.test(url.pathname);
   e.respondWith(

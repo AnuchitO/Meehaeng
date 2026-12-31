@@ -27,6 +27,7 @@ import { platformOf } from './install.js';
 import { parse } from './parse.js';
 import { clean, pick as shared } from './state.js';
 import { createSync } from './sync.js';
+import { isNewer, readVersion } from './update.js';
 import { APP } from './version.js';
 import { readLabel } from './label.js';
 import { canScanLive, frame, imageOf, loadReader, PASSES, readWords } from './scan.js';
@@ -65,6 +66,9 @@ const save = () => {
 };
 // ตัวที่กำลังกรอกแต่ยังไม่ได้กดจด ก็ต้องแสดงได้
 const useOwn = () => setOwn({ ...s.own, ...(page === 'scan' || page === 'own' ? sc.own : null) });
+let upNew = null,
+  upLater = '',
+  upAt = 0;
 let bellT = 0,
   bellNote = '',
   bellTry = 0;
@@ -677,6 +681,7 @@ function render() {
   $('own').hidden = page !== 'own';
   $('inst').hidden = page !== 'inst';
   if (page !== 'today') $('inb').hidden = true;
+  upView();
   document.body.classList.toggle(
     'ob',
     page === 'ob' || page === 'scan' || page === 'med' || page === 'own' || page === 'inst',
@@ -3287,7 +3292,7 @@ const nag = () => {
 };
 const banner = () => {
   $('me-inst').hidden = !canInstall();
-  $('inb').hidden = !(s.ob && page === 'today' && nag());
+  $('inb').hidden = !(s.ob && page === 'today' && nag()) || !$('up').hidden;
 };
 $('ing').onclick = async () => {
   if (!ask) return;
@@ -3346,6 +3351,52 @@ const fromLink = async () => {
 };
 fromLink();
 addEventListener('hashchange', fromLink);
+// มีเวอร์ชันใหม่: ถามเว็บตอนเปิดแอป ตอนกลับมาที่แอป และทุก 30 นาที ไม่รีเฟรชให้เองเพราะอาจกำลังกรอกอยู่
+function upView() {
+  const busy = ['ob', 'scan', 'med', 'own', 'inst'].includes(page);
+  $('up').hidden = !upNew || upLater === upNew.deployed || busy;
+  if (!upNew) return;
+  $('upv').textContent = `${upNew.version} ข้อมูลอยู่ครบ`;
+  if (!$('up').hidden) $('inb').hidden = true;
+}
+async function upCheck() {
+  if (document.hidden || !APP.deployed || Date.now() - upAt < 6e4) return;
+  upAt = Date.now();
+  try {
+    const res = await fetch('js/version.js', { cache: 'no-store' });
+    const web = res.ok && readVersion(await res.text());
+    if (web && isNewer(APP, web)) {
+      upNew = web;
+      upView();
+    }
+  } catch {}
+}
+$('up1').onclick = async () => {
+  $('up1').disabled = true;
+  $('up1').textContent = 'กำลังอัปเดต';
+  save();
+  try {
+    sessionStorage.setItem('imm1-up', '1');
+  } catch {}
+  // เน็ตช้าก็ไม่ให้ค้าง รอตัวทำงานเบื้องหลังไม่เกิน 3 วินาที
+  const reg = navigator.serviceWorker?.getRegistration().then((r) => r?.update());
+  await Promise.race([reg, new Promise((r) => setTimeout(r, 3000))]).catch(() => {});
+  location.reload();
+};
+$('up2').onclick = () => {
+  upLater = upNew.deployed;
+  upView();
+};
+upCheck();
+setInterval(upCheck, 18e5);
+document.addEventListener('visibilitychange', upCheck);
+addEventListener('online', upCheck);
+try {
+  if (sessionStorage.getItem('imm1-up')) {
+    sessionStorage.removeItem('imm1-up');
+    snackNow(`อัปเดตเป็น ${APP.version} แล้ว`);
+  }
+} catch {}
 const at = APP.deployed && new Date(APP.deployed);
 $('ver2').textContent =
   `เวอร์ชัน ${APP.version}${at ? ` · deploy ${at.toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: 'numeric' })} ${at.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' })} น.` : ' · เครื่องพัฒนา'}${APP.commit ? ` · ${APP.commit}` : ''}`;
