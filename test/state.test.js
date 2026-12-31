@@ -79,3 +79,11 @@ test('ยา: รวมจากสองเครื่อง ตรวจค�
   const day2 = (r) => mk({ days: { [D]: { t: {}, r, mc: ['ra:m', 'ra:e'] } } });
   assert.deepEqual(merge(day2({}), day2({ 'ra:m': 5 }), day2({ 'ra:e': 9 })).days[D].r, { 'ra:m': 5, 'ra:e': 9 });
 });
+
+test('ยกเลิกรายการแรกของวัน ขณะที่อีกเครื่องจดเพิ่ม ต้องหายเฉพาะที่ยกเลิก', () => {
+  const b = mk({ days: { [D]: day({ mc: 1 }) } });
+  const other = mk({ days: { [D]: day({ mc: 1, mb: 2 }) } });
+  assert.deepEqual(merge(b, mk(), other).days[D].t, { mb: 2 });
+  assert.deepEqual(merge(b, other, mk()).days[D].t, { mb: 2 });
+  assert.equal(merge(b, mk(), b).days[D], undefined);
+});

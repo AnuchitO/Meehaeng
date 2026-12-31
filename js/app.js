@@ -18,14 +18,14 @@ import {
   UNITS,
   uses,
 } from './catalog.js';
-import { FOOD, GAPS, MEAL, WHEN, activeOn, dosesOn, esc, hhmm, planDay, tabOf, timeOf, waitUntil } from './meds.js';
+import { FOOD, GAPS, WHEN, activeOn, dosesOn, esc, hhmm, planDay, tabOf, timeOf, waitUntil } from './meds.js';
 import { SYNC } from './config.js';
 import { pretty, readCode } from './crypto.js';
 import { canPush, push as bell } from './push.js';
 import { MODES, remind } from './remind.js';
 import { platformOf } from './install.js';
 import { parse } from './parse.js';
-import { clean, pick as shared } from './state.js';
+import { clean, merge, pick as shared } from './state.js';
 import { createSync } from './sync.js';
 import { isNewer, readVersion } from './update.js';
 import { APP } from './version.js';
@@ -87,21 +87,43 @@ const edit = () => {
   return d;
 };
 const has = (sl, id) => !!day().t[sl + id];
+// ย้อนกลับและทำใหม่: เก็บสภาพก่อนแก้ทุกครั้ง ใช้ชุดเดียวกันทุกหน้า
+let redo = [],
+  acted = false,
+  offer = '';
+const EMPTY = { use: null, meds: {}, own: {}, okf: 0, oky: '' };
+const snap = () =>
+  JSON.stringify({
+    start: s.start,
+    days: s.days,
+    stock: s.stock,
+    log: s.log,
+    use: s.use || null,
+    meds: s.meds || {},
+    own: s.own || {},
+    okf: s.okf || 0,
+    oky: s.oky || '',
+  });
 const push = () => {
-  hist.push(
-    JSON.stringify({
-      start: s.start,
-      days: s.days,
-      stock: s.stock,
-      log: s.log,
-      use: s.use || null,
-      meds: s.meds || {},
-      own: s.own || {},
-      okf: s.okf || 0,
-      oky: s.oky || '',
-    }),
-  );
+  hist.push(snap());
   if (hist.length > 30) hist.shift();
+  redo = [];
+  acted = true;
+};
+// มีข้อมูลจากอีกเครื่องเข้ามา: เติมของใหม่ลงในประวัติด้วย จะได้ยังย้อนกลับได้โดยไม่ลบของที่อีกเครื่องจด
+const rebase = (before, now) => {
+  const move = (h) => {
+    const { start, days, stock, log, use, meds, own, okf, oky } = merge(before, shared(JSON.parse(h)), now);
+    const x = { start, days, stock, log, use, meds, own, okf, oky };
+    for (const k in x) if (x[k] === undefined) delete x[k];
+    return JSON.stringify({ ...EMPTY, ...x });
+  };
+  try {
+    hist = hist.map(move);
+    redo = redo.map(move);
+  } catch {
+    hist = redo = [];
+  }
 };
 const units = (id, from = '') =>
   Object.entries(s.days).reduce(
@@ -169,6 +191,54 @@ const take = (sl, id) => {
     t[sl + id] = Date.now();
     fresh.add(sl + id);
   }
+};
+// เอาออก: ถ้าการจดครั้งนั้นทำให้แอปเปิดขวดใหม่ให้เอง ต้องปิดขวดคืนด้วย ของเหลือจะได้เท่าเดิม
+const untake = (k) => {
+  const id = k.slice(1),
+    box = I[id].box;
+  delete edit().t[k];
+  const at = s.log.findLastIndex((x) => x.auto && x.d === today && x.q[id]);
+  if (at >= 0 && box && left(id) === box) {
+    s.log.splice(at, 1);
+    s.stock[id].n -= box;
+  }
+};
+// จดหรือเอาออก 1 ครั้ง ทุกหน้าเรียกตัวนี้ n = กี่วันก่อน, k = 'mdx' หรือ 'รหัสยา:m'
+const setDose = (n, k, on) => {
+  const d = editN(n);
+  if (k.includes(':')) {
+    d.r ??= {};
+    if (on) d.r[k] ??= n ? 1 : Date.now();
+    else delete d.r[k];
+  } else if (n) {
+    if (on) d.t[k] ??= 1;
+    else delete d.t[k];
+  } else if (on) take(k[0], k.slice(1));
+  else untake(k);
+};
+const doneOn = (n, k) => {
+  const d = day(key(ago(n)));
+  return !!(k.includes(':') ? d.r?.[k] : d.t[k]);
+};
+const doseName = (k) =>
+  k.includes(':') ? `${s.meds?.[k.split(':')[0]]?.n || 'ยา'} ${WHEN[k.slice(-1)]}` : `${I[k.slice(1)].n} ${S[k[0]].n}`;
+// บอกให้ชัดว่าการแตะเมื่อกี้เปลี่ยนอะไร เทียบก่อนกับหลัง
+const whatChanged = (before) => {
+  const add = [],
+    cut = [],
+    when = new Set();
+  for (const k of new Set([...Object.keys(before.days), ...Object.keys(s.days)])) {
+    const all = (d) => ({ ...d?.t, ...d?.r }),
+      x = all(before.days[k]),
+      y = all(s.days[k]);
+    for (const q in y) if (!x[q]) (add.push(q), when.add(k));
+    for (const q in x) if (!y[q]) (cut.push(q), when.add(k));
+  }
+  const list = add.length ? add : cut;
+  if (!list.length) return '';
+  const d = [...when],
+    at = d.length > 1 ? ` ${d.length} วัน` : d[0] === today ? '' : ` ${th(new Date(d[0] + 'T12:00'))}`;
+  return `${add.length ? 'จดแล้ว' : 'เอาออกแล้ว'} ${list.length > 2 ? `${list.length} อย่าง` : list.map(doseName).join(', ')}${at}`;
 };
 const names = (a) => a.map((i) => I[i].n).join(', ');
 
@@ -667,6 +737,7 @@ function render() {
   $('lift').setAttribute('aria-pressed', !!d.lift);
   $('cof').setAttribute('aria-pressed', !!cofWait());
   $('undo').hidden = !hist.length;
+  $('redo').hidden = !redo.length;
   $('meal').innerHTML = mealCard(mealNow(), !rest.length);
   $('yest').style.order = rest.length ? 0 : 1;
   $('ask').hidden = !(cur === 'e' && (cnt(d, 'e') || !S.e.core.length)) || (d.feel && !askOpen);
@@ -816,68 +887,124 @@ const setShelf = (v) => {
     localStorage.setItem(VKEY, v);
   } catch {}
 };
-// ของเป็นแถว วันเป็นช่อง 7 วันนับจากวันนี้ ในช่องบอกว่ากินช่วงไหน
+// เลือกวันด้านบน แล้วเห็นของทุกอย่างของวันนั้น แตะวงกลมเพื่อจด แตะซ้ำเพื่อเอาออก
+let planN = 0,
+  warned = '';
+const dosesFor = (n) => {
+  const date = key(ago(n)),
+    d = s.days[date];
+  if (date < s.start && n) return [];
+  if (n < 0) return [...CORE(), ...dosesOn(s.meds, date)];
+  if (!n) return [...coreOf(day()), ...medsOf(day())];
+  return d
+    ? [...coreOf(d), ...(d.mc || (Object.keys(d.t).length ? [] : dosesOn(s.meds, date)))]
+    : [...CORE(), ...dosesOn(s.meds, date)];
+};
 function week() {
-  const ks = Object.keys(S),
-    items = Object.keys(I).filter(uses),
-    daily = items.filter((i) => I[i].per),
-    lift = items.filter((i) => !I[i].per),
-    meds = medsSorted().filter(([, m]) => !m.e || m.e >= today),
-    days = [0, 1, 2, 3, 4, 5, 6].map((n) => ({ d: ago(-n), k: key(ago(-n)) })),
-    time = { ...MEAL },
-    d0 = day(),
-    slots = Object.keys(WHEN).filter((k) => k !== 'z' || meds.some(([, m]) => m.w.includes('z')));
-  for (const x of planDay(
-    s.meds,
-    today,
-    ks.filter((k) => S[k].core.length),
-  ))
-    if (x.kind === 'sup') time[x.slot] = x.t;
-  const NAME = { m: 'เช้า', n: 'บ่าย', e: 'เย็น', z: 'นอน' },
-    pill = (k, done) => `<i class="d-${k} ${done ? 'ok' : ''}">${done ? '✓' : NAME[k]}</i>`,
-    row = (id, pic, name, sub, cells) =>
-      `<tr data-w="${id}"><th scope="row"><button id="wb-${id}">${pic}<span><b>${name}</b><small>${sub}</small></span></button></th>${cells}</tr>`,
-    each = (f) => days.map((x, n) => `<td class="${n ? '' : 'now'}">${f(x, n)}</td>`).join(''),
-    supRow = (i) =>
-      row(
-        i,
-        icon(i),
-        I[i].n,
-        `ครั้งละ ${I[i].u} ${I[i].unit}`,
-        each(({ k }, n) =>
-          k < s.start
-            ? ''
-            : ks
-                .filter((q) => S[q].core.includes(i))
-                .map((q) => pill(q, !n && d0.t[q + i]))
-                .join(''),
-        ),
-      ),
-    medRow = ([id, m]) =>
+  const n = planN,
+    date = key(ago(n)),
+    keys = dosesFor(n),
+    done = (k) => n >= 0 && doneOn(n, k),
+    items = Object.keys(I).filter((i) => uses(i) || keys.some((k) => k.slice(1) === i)),
+    meds = medsSorted(),
+    slots = Object.keys(WHEN).filter((k) => k !== 'z' || meds.some(([, m]) => m.w.includes('z'))),
+    NAME = { ...WHEN, n: 'บ่าย' },
+    NUM = (m) => m.d.match(/^[\d./½¼]{1,4}/)?.[0] || '•',
+    btn = (k, num, name, time) => {
+      const on = done(k),
+        t = `${name} ${NAME[k.includes(':') ? k.slice(-1) : k[0]]}`;
+      return `<button id="p-${k.replace(':', '-')}" class="ds d-${k.includes(':') ? k.slice(-1) : k[0]}" data-dose="${k}" ${n < 0 ? 'disabled' : `aria-pressed="${on}"`} aria-label="${t}">${on ? '✓' : num}</button>${time ? `<small>${time}</small>` : ''}`;
+    },
+    row = (id, pic, name, sub, cells, dim) =>
+      `<tr class="${dim ? 'dim' : ''}"><th scope="row"><button id="wb-${id}" data-w="${id}">${pic}<span><b>${name}</b><small>${sub}</small></span></button></th>${slots.map((k) => `<td>${cells(k)}</td>`).join('')}</tr>`,
+    end = (m) =>
+      m.s > date
+        ? `เริ่ม ${th(new Date(m.s + 'T12:00'))}`
+        : m.e
+          ? m.e < date
+            ? 'ครบแล้ว'
+            : `ถึง ${th(new Date(m.e + 'T12:00'))}`
+          : 'ทุกวัน',
+    must = [],
+    lift = [],
+    rest = [];
+  for (const [id, m] of meds) {
+    const mine = keys.filter((k) => k.startsWith(id + ':'));
+    if (!mine.length && m.e && m.e < today) continue;
+    (mine.length ? must : rest).push(
       row(
         id,
         MEDI,
         esc(m.n),
-        [m.d && esc(m.d), m.w.map((w) => hhmm(timeOf(m, w))).join(' ')].filter(Boolean).join('<br>'),
-        each(({ k }, n) => (activeOn(m, k) ? m.w.map((w) => pill(w, !n && d0.r?.[`${id}:${w}`])).join('') : '')),
+        `<em>${end(m)}</em> ${esc(m.d)}`,
+        (w) => (mine.includes(`${id}:${w}`) ? btn(`${id}:${w}`, NUM(m), esc(m.n), hhmm(timeOf(m, w))) : ''),
+        !mine.length,
       ),
-    liftRow = (i) => {
-      const q = ks.find((x) => S[x].all.includes(i));
-      return row(
+    );
+  }
+  for (const i of items) {
+    const x = I[i],
+      opt = !x.per,
+      mine = keys.filter((k) => !k.includes(':') && k.slice(1) === i),
+      ks = opt
+        ? Object.keys(S)
+            .filter((k) => S[k].all.includes(i))
+            .map((k) => k + i)
+        : mine;
+    (opt ? lift : ks.length ? must : rest).push(
+      row(
         i,
         icon(i),
-        I[i].n,
-        `ครั้งละ ${I[i].u} ${I[i].unit}`,
-        `<td colspan="7"><p class="lf">เฉพาะวันที่เล่นเวท ${pill(q, d0.t[q + i])}</p></td>`,
-      );
-    };
+        x.n,
+        `<em>${opt ? 'วันเวท' : 'ทุกวัน'}</em> ครั้งละ ${x.u} ${x.unit}`,
+        (w) => (ks.includes(w + i) ? btn(w + i, x.u, x.n) : ''),
+        !ks.length,
+      ),
+    );
+  }
+  const c = keys.filter(done).length,
+    a = keys.length,
+    label =
+      n === 0
+        ? 'วันนี้'
+        : n === 1
+          ? 'เมื่อวาน'
+          : n === -1
+            ? 'พรุ่งนี้'
+            : ago(n).toLocaleDateString('th-TH', { weekday: 'long' }),
+    group = (t, rows) =>
+      rows.length
+        ? `<tbody>${t ? `<tr class="gp"><th colspan="${slots.length + 1}">${t}</th></tr>` : ''}${rows.join('')}</tbody>`
+        : '';
   $('wk').innerHTML =
-    items.length + meds.length
-      ? `<p id="wkl">${slots.map((k) => `<span class="d-${k}">${k === 'z' ? 'ก่อนนอน' : NAME[k]} ${hhmm(time[k])}</span>`).join('')}</p>` +
-        `<table><thead><tr><td></td>${days.map(({ d }, n) => `<th scope="col" class="${n ? '' : 'now'}"><b>${DN[d.getDay()]}</b><small>${n ? d.getDate() : 'วันนี้'}</small></th>`).join('')}</tr></thead>` +
-        `<tbody>${meds.map(medRow).join('')}${daily.map(supRow).join('')}${lift.map(liftRow).join('')}</tbody></table><p>ช่องว่างคือวันนั้นไม่ต้องกิน แตะชื่อเพื่อดูหรือแก้</p>`
-      : '<p>ยังไม่มีของในรายการ กดเพิ่มของด้านล่างได้เลย</p>';
+    `<div id="pd">${[2, 1, 0, -1, -2, -3, -4]
+      .map((q) => {
+        const D = ago(q),
+          l = dosesFor(q),
+          g = q < 0 ? 0 : l.filter((k) => doneOn(q, k)).length;
+        return `<button id="pd-${q}" data-day="${q}" aria-pressed="${q === n}" ${q > 0 && key(D) < s.start ? 'disabled' : ''}><span>${q ? DN[D.getDay()] : 'วันนี้'}</span><b>${D.getDate()}</b><i style="--p:${l.length ? (g / l.length) * 100 : 0}%"></i></button>`;
+      })
+      .join('')}</div>` +
+    (must.length + lift.length + rest.length
+      ? `<div id="pt"><h2>${label}</h2><p>${!a ? 'ไม่มีอะไรต้องกิน' : n < 0 ? `ต้องกิน ${a} ครั้ง` : c === a ? 'กินครบแล้ว' : `กินแล้ว <b>${c}</b> จาก ${a} ครั้ง`}</p></div>` +
+        `<table><thead><tr><td></td>${slots.map((k) => `<th scope="col" class="d-${k}">${NAME[k]}</th>`).join('')}</tr></thead>` +
+        group('', must) +
+        group('เฉพาะวันที่เล่นเวท ไม่กินก็ได้', lift) +
+        group(`${label}ไม่ต้องกิน`, rest) +
+        `</table><p>${n < 0 ? 'ดูล่วงหน้าได้ แต่จดได้เมื่อถึงวัน' : 'แตะวงกลมเมื่อกินแล้ว แตะซ้ำเพื่อยกเลิก'} ตัวเลขคือจำนวนต่อครั้ง</p>`
+      : '<p>ยังไม่มีของในรายการ กดเพิ่มของด้านล่างได้เลย</p>');
 }
+// เตือนครั้งเดียวถ้ายังไม่ถึงเวลาที่ตั้งให้เว้นไว้ แตะซ้ำคือยืนยัน
+const tooSoon = (k) => {
+  if (k.includes(':')) {
+    const g = s.meds[k.split(':')[0]]?.g || 0,
+      last = Math.max(0, ...Object.values(day().t).filter((t) => t > 1));
+    return g && Date.now() - last < g * HR ? `เพิ่งกินอาหารเสริมไป ตั้งไว้ให้เว้น ${g} ชม.` : '';
+  }
+  const w = medWait();
+  if (w) return `เพิ่งกิน${w.med.n} ตั้งไว้ให้รอถึง ${clockOf(w.until)}`;
+  return k.slice(1) === 'dx' && cofWait() ? `เพิ่งดื่มกาแฟ/ชา รออีก ${cofWait()} นาที` : '';
+};
 function shelfView() {
   const plan = shelfV === 'plan' && !all;
   $('vs').hidden = all;
@@ -1383,7 +1510,8 @@ function snack() {
   const t = $('toast');
   t.hidden = !toast;
   t.firstElementChild.textContent = toast;
-  $('tu').hidden = !hist.length;
+  $('tu').hidden = offer !== 'undo' || !hist.length;
+  $('tr').hidden = offer !== 'redo' || !redo.length;
   clearTimeout(tt);
   if (toast)
     tt = setTimeout(() => {
@@ -1391,8 +1519,15 @@ function snack() {
       t.hidden = true;
     }, 6e3);
 }
+// หลังแตะอะไรก็ตามที่เปลี่ยนข้อมูล ให้เห็นว่าเปลี่ยนอะไร พร้อมปุ่มยกเลิก
+const settle = (m, only) => {
+  const text = acted ? whatChanged(JSON.parse(hist.at(-1))) : '';
+  if (acted) offer = 'undo';
+  toast = only && !acted ? '' : (only ? text : '') || m || text;
+  acted = false;
+};
 const put = (m, id) => {
-  toast = m;
+  settle(m);
   save();
   render();
   if (id) $(id)?.focus({ preventScroll: true });
@@ -1403,10 +1538,11 @@ const go = (m = '') => {
     opened = '';
   }
   msg = m;
-  toast = '';
+  settle(m, true);
   save();
   render();
-  if (page === 'today' && msg && $('say').getBoundingClientRect().bottom < 20) {
+  if (page === 'today' && !toast && msg && $('say').getBoundingClientRect().bottom < 20) {
+    offer = '';
     toast = msg;
     snack();
   }
@@ -1541,7 +1677,7 @@ function batch() {
 function tap(i) {
   if (has(cur, i)) {
     push();
-    delete edit().t[cur + i];
+    untake(cur + i);
     return go(`เอา ${I[i].n} ออกแล้ว`);
   }
   if (i === 'dx' && cofWait() && !forced) {
@@ -1632,7 +1768,7 @@ function note(raw) {
       if (i === 'z' && zinc() >= 3) zn = true;
       take(home(i), i);
     });
-    r.no.forEach((i) => delete d.t[home(i) + i]);
+    r.no.forEach((i) => d.t[home(i) + i] && untake(home(i) + i));
     const q = S[cur],
       rest = q.core.filter((i) => !d.t[cur + i]);
     out.push(
@@ -1782,16 +1918,11 @@ $('tg').onclick = (e) => {
   if (!b) return;
   const k = b.dataset.k;
   push();
-  const d = editN(pick);
-  s.okf ??= 0;
+  const n = pick ?? 0,
+    d = editN(n);
   if (k === 'off') d.off = !d.off;
-  else if (k === 'all') fillDay(d, pick ? 1 : Date.now());
-  else if (k.includes(':')) {
-    d.r ??= {};
-    if (d.r[k]) delete d.r[k];
-    else d.r[k] = pick ? 1 : Date.now();
-  } else if (d.t[k]) delete d.t[k];
-  else d.t[k] = pick ? 1 : Date.now();
+  else if (k === 'all') [...coreOf(d), ...medsOf(d)].forEach((q) => setDose(n, q, true));
+  else setDose(n, k, !doneOn(n, k));
   go();
   ($('g-' + k) || $('g-off')).focus({ preventScroll: true });
 };
@@ -1800,6 +1931,8 @@ const SM = matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smo
   PG = ['stage', 'prog', 'nut', 'shelf', 'me', 'ob', 'scan', 'med', 'own', 'inst'];
 const show = (p) => {
   page = p;
+  planN = 0;
+  warned = '';
   pick = null;
   openM = '';
   oneSeen = seeI = false;
@@ -1808,7 +1941,8 @@ const show = (p) => {
   yAck = '';
   seq = [];
   ordQ = {};
-  toast = '';
+  // เปลี่ยนหน้าแล้วปุ่มยกเลิกยังอยู่จนครบเวลา
+  if (!offer) toast = '';
   msg = bellNote = '';
   $('nr').hidden = true;
   for (const i of PG) $(i).style.minHeight = '';
@@ -1952,17 +2086,38 @@ $('vs').onclick = (e) => {
   stock();
 };
 $('wk').onclick = (e) => {
-  const id = e.target.closest('tr[data-w]')?.dataset.w;
-  if (!id) return;
+  const b = e.target.closest('button');
+  if (!b) return;
+  if (b.dataset.day) {
+    planN = +b.dataset.day;
+    warned = '';
+    week();
+    return $(b.id)?.focus({ preventScroll: true });
+  }
+  if (b.dataset.dose) {
+    const k = b.dataset.dose,
+      on = !doneOn(planN, k),
+      w = on && !planN && warned !== k ? tooSoon(k) : '';
+    if (w) {
+      warned = k;
+      return snackNow(`${w} ถ้ากินไปแล้วแตะอีกครั้ง`);
+    }
+    warned = '';
+    push();
+    setDose(planN, k, on);
+    go();
+    return $(b.id)?.focus({ preventScroll: true });
+  }
+  const id = b.dataset.w;
   if (s.meds?.[id]) return openMed(id);
   // ไปดูรายละเอียดของตัวนั้น เลื่อนให้เห็นทันที
   setShelf('stock');
   openI = id;
   free = true;
   stock();
-  const b = $('h-' + id);
-  b?.scrollIntoView({ block: 'center' });
-  b?.focus({ preventScroll: true });
+  const h = $('h-' + id);
+  h?.scrollIntoView({ block: 'center' });
+  h?.focus({ preventScroll: true });
 };
 $('jo').onclick = () => {
   free = true;
@@ -2011,14 +2166,8 @@ $('br').onclick = () => {
   free = true;
   put('นำข้อมูลกลับมาแล้ว');
 };
-$('tu').onclick = () => {
-  if (page === 'today') undo();
-  else if (hist.length) {
-    Object.assign(s, JSON.parse(hist.pop()));
-    useOwn();
-    put('');
-  }
-};
+$('tu').onclick = () => undo();
+$('tr').onclick = () => undo(true);
 $('y1').onclick = () => {
   push();
   const g = Math.max(1, gap());
@@ -2040,14 +2189,30 @@ $('y0').onclick = () => {
   yAck = 'เก็บของเมื่อวานตามเดิม';
   go();
 };
-function undo() {
-  if (!hist.length) return;
-  Object.assign(s, JSON.parse(hist.pop()));
+function undo(again = false) {
+  const [from, to] = again ? [redo, hist] : [hist, redo];
+  if (!from.length) return;
+  to.push(snap());
+  const before = JSON.parse(snap());
+  Object.assign(s, JSON.parse(from.pop()));
   useOwn();
+  setUsed(s.use);
   yAck = '';
-  go('ย้อนกลับให้แล้ว');
+  acted = forced = false;
+  const what = whatChanged(before);
+  offer = again ? 'undo' : 'redo';
+  const text = what
+    ? what.replace(/^จดแล้ว/, 'กลับเป็นกินแล้ว').replace(/^เอาออกแล้ว/, 'กลับเป็นยังไม่กิน')
+    : again
+      ? 'ทำใหม่แล้ว'
+      : 'ยกเลิกแล้ว';
+  msg = '';
+  toast = text;
+  save();
+  render();
 }
-$('undo').onclick = undo;
+$('undo').onclick = () => undo();
+$('redo').onclick = () => undo(true);
 $('note').value = s.draft || '';
 $('note').oninput = () => {
   s.draft = $('note').value;
@@ -2112,7 +2277,7 @@ addEventListener('keydown', (e) => {
   )
     return;
   const k = e.code;
-  if (/^(Digit[123]|Key[GNZ])$/.test(k) && page !== 'today') show('today');
+  if (/^(Digit[123]|Key[GN])$/.test(k) && page !== 'today') show('today');
   if (k === 'Digit1' || k === 'Digit2' || k === 'Digit3') {
     cur = 'mne'[+k[5] - 1];
     go();
@@ -2120,7 +2285,7 @@ addEventListener('keydown', (e) => {
   else if (k === 'KeyN') {
     e.preventDefault();
     $('note').focus();
-  } else if (k === 'KeyZ') undo();
+  } else if (k === 'KeyZ') undo(e.shiftKey);
 });
 // เข้าแอปเมื่อไร แท็บจะไปช่วงเวลานั้นเอง ถ้าเปิดค้างไว้จะเปลี่ยนเมื่อข้ามช่วง
 let clockSlot = slotAt();
@@ -2132,6 +2297,7 @@ const roll = (back) => {
     today = key();
     cur = now;
     hist = [];
+    redo = [];
     go();
   } else if (turn) {
     cur = now;
@@ -2179,6 +2345,7 @@ const sync = createSync(
   {
     get: () => shared(s),
     set: (v) => {
+      const old = shared(s);
       const { start, days, stock, log, use, name, goal, kg, cm, okf, oky, meds, own } = v;
       s = {
         ...s,
@@ -2197,7 +2364,7 @@ const sync = createSync(
         own: own || {},
       };
       // ย้อนกลับข้ามการ sync จะลบของที่อีกเครื่องจดไว้ จึงเริ่มประวัติใหม่
-      hist = [];
+      rebase(old, shared(s));
       lastN = lastOk = null;
       try {
         localStorage.setItem('imm1', JSON.stringify(s));
@@ -2321,8 +2488,9 @@ async function syncDo(k) {
 }
 const snackNow = (t) => {
   toast = t;
+  offer = '';
+  acted = false;
   snack();
-  $('tu').hidden = true;
 };
 const openJoin = (code = '') => {
   show('me');
@@ -3445,3 +3613,17 @@ bell
   .check()
   .then(bellNow)
   .catch(() => {});
+
+// เปิดแอปไว้หลายหน้าต่างในเครื่องเดียวกัน ให้เห็นข้อมูลเดียวกันทันที
+addEventListener('storage', (e) => {
+  if (e.key !== 'imm1' || !e.newValue) return;
+  try {
+    const o = JSON.parse(e.newValue),
+      old = shared(s);
+    if (!clean(o)) return;
+    s = { ...s, use: null, meds: {}, own: {}, ...o, draft: s.draft };
+    rebase(old, shared(s));
+    lastN = lastOk = null;
+    render();
+  } catch {}
+});

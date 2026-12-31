@@ -43,6 +43,7 @@
               <button id="cof">เพิ่งดื่มกาแฟ/ชา</button>
               <button id="addmed">เพิ่มยา</button>
               <button id="undo">ย้อนกลับ</button>
+              <button id="redo" hidden>ทำใหม่</button>
             </div>
             <form id="nf">
               <input
@@ -155,7 +156,7 @@
     </section>
     <section class="w" id="shelf">
       <div class="seg" id="vs">
-        <button id="vs-plan" data-v="plan">กินวันไหน</button><button id="vs-stock" data-v="stock">เหลือเท่าไร</button>
+        <button id="vs-plan" data-v="plan">กินอะไรวันไหน</button><button id="vs-stock" data-v="stock">เหลือเท่าไร</button>
       </div>
       <div id="wk" hidden></div>
       <div id="sh">
@@ -295,7 +296,8 @@
         <p id="ver2"></p>
         <p class="dim">
           ข้อมูลอยู่ในเครื่องนี้ และเก็บบนเซิร์ฟเวอร์แบบเข้ารหัสซึ่งเราเปิดอ่านไม่ได้ ปิดได้ที่ "ใช้หลายเครื่อง" ส่วนรูปถ่ายไม่ถูกส่งออกไปไหน
-          ถ้าล้างข้อมูลเบราว์เซอร์จะหายไปด้วย จึงควรสำรองไว้<br />คีย์ลัด Mac: 1 2 3 เปลี่ยนช่วง, G กินครบ, N พิมพ์โน้ต, Z ย้อนกลับ
+          ถ้าล้างข้อมูลเบราว์เซอร์จะหายไปด้วย จึงควรสำรองไว้<br />คีย์ลัด Mac: 1 2 3 เปลี่ยนช่วง, G กินครบ, N พิมพ์โน้ต, Z ย้อนกลับ, Shift+Z
+          ทำใหม่
         </p>
       </div>
     </section>
@@ -402,7 +404,9 @@
         <button class="go" id="scok"></button><button class="pill" id="sco">จดแล้วบอกระดับขวดที่เปิดอยู่</button>
       </div>
     </section>
-    <div id="toast" role="status" hidden><span></span><button class="pill" id="tu">ย้อนกลับ</button></div>
+    <div id="toast" role="status" hidden>
+      <span></span><button class="pill" id="tu">ยกเลิก</button><button class="pill" id="tr" hidden>ทำใหม่</button>
+    </div>
     <div id="inb" hidden>
       <img src="icons/icon-192.png" width="40" height="40" alt="" /><span>ใช้แบบแอป เปิดจากหน้าจอโฮมได้เลย</span
       ><button class="pill" id="inb1">ติดตั้ง</button><button id="inb2" aria-label="ปิด">✕</button>

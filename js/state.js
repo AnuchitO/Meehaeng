@@ -154,6 +154,15 @@ const mergeUse = (b, l, r) =>
     return y === z ? y : y === x ? z : y;
   });
 
+// ยกเลิกรายการแรกของวันแล้ววันนั้นจะหายไปทั้งวัน ถ้าอีกเครื่องจดเพิ่มในวันเดียวกัน
+// ต้องมองว่าเป็น "วันว่าง" ไม่ใช่ "ไม่มีข้อมูล" ไม่อย่างนั้นของที่ยกเลิกจะกลับมา
+const whole = (mine, other, base) => {
+  const out = { ...mine.days };
+  for (const [k, d] of Object.entries(base.days || {}))
+    if (!out[k] && other.days[k] && !same(other.days[k], d)) out[k] = { t: {}, lift: false, cof: 0 };
+  return out;
+};
+
 // base = null คือเพิ่งเชื่อมเครื่องครั้งแรก ค่าส่วนตัวที่ชนกันให้เชื่อข้อมูลเดิมที่อยู่ใน sync
 export function merge(base, local, remote) {
   const join = !base;
@@ -161,7 +170,7 @@ export function merge(base, local, remote) {
   const side = (l, r) => (join ? (r ?? l) : (l ?? r));
   const out = {
     start: three(b.start, local.start, remote.start, (x, y) => (x < y ? x : y)),
-    days: each(b.days, local.days, remote.days, mergeDay),
+    days: each(b.days, whole(local, remote, b), whole(remote, local, b), mergeDay),
     stock: each(b.stock, local.stock, remote.stock, mergeStock(join)),
     log: mergeLog(b.log, local.log, remote.log, join),
   };
