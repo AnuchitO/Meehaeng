@@ -1,2 +1,2 @@
 // scripts/version.js เขียนไฟล์นี้ใหม่ทุกครั้งที่ deploy
-export const APP = { version: '0.5.0', deployed: null, commit: '' };
+export const APP = { version: '0.6.0', deployed: null, commit: '' };

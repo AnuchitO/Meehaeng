@@ -12,6 +12,8 @@ const SHELL = [
   'js/label.js',
   'js/meds.js',
   'js/parse.js',
+  'js/push.js',
+  'js/remind.js',
   'js/scan.js',
   'js/state.js',
   'js/sync.js',
@@ -59,5 +61,38 @@ self.addEventListener('fetch', (e) => {
         throw err;
       }
     })(),
+  );
+});
+
+// แจ้งเตือนมาถึงแบบไม่มีเนื้อหา ข้อความอยู่ในเครื่อง (ดู js/push.js และ js/remind.js)
+const nearest = (plan, now) => plan.filter((x) => x.t <= now + 18e4 && now - x.t < 54e5).sort((a, b) => b.t - a.t)[0];
+
+self.addEventListener('push', (e) => {
+  e.waitUntil(
+    (async () => {
+      let hit;
+      try {
+        hit = nearest(await (await (await caches.open('plan-v1')).match('/plan')).json(), Date.now());
+      } catch {}
+      // iPhone บังคับให้แสดงทุกครั้งที่ได้รับ จึงต้องมีข้อความสำรอง
+      hit ||= { kind: 'sup', title: 'Meehaeng', body: 'แตะเพื่อดูรายการวันนี้' };
+      await self.registration.showNotification(hit.title, {
+        body: hit.body,
+        icon: 'icons/icon-192.png',
+        badge: 'icons/icon-192.png',
+        lang: 'th',
+        // อาหารเสริมใช้ป้ายเดียว อันใหม่แทนอันเก่า ไม่กองเต็มจอ ส่วนยาแยกตามเวลา
+        tag: hit.kind === 'med' ? `med-${hit.t}` : hit.kind,
+      });
+    })(),
+  );
+});
+
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  e.waitUntil(
+    self.clients
+      .matchAll({ type: 'window', includeUncontrolled: true })
+      .then((all) => (all[0] ? all[0].focus() : self.clients.openWindow('./'))),
   );
 });

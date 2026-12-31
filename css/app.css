@@ -2583,3 +2583,30 @@ body.ty #inb {
 #owok {
   margin-top: 12px;
 }
+
+#bl .bx {
+  padding: 14px 16px;
+}
+#bls {
+  font-size: 16px;
+  min-height: 3em;
+}
+#blb {
+  margin-top: 10px;
+}
+#blb button {
+  background: #e6f5ef;
+  padding: 0 16px;
+}
+#blb button[aria-pressed='true'],
+#bl-on,
+#bl-inst {
+  background: var(--ink) !important;
+  color: #fff;
+}
+#blt {
+  background: none;
+  text-decoration: underline;
+  margin-top: 8px;
+  padding: 0 4px;
+}

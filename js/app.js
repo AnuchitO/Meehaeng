@@ -21,6 +21,8 @@ import {
 import { FOOD, GAPS, WHEN, activeOn, dosesOn, esc, hhmm, planDay, tabOf, waitUntil } from './meds.js';
 import { SYNC } from './config.js';
 import { pretty, readCode } from './crypto.js';
+import { canPush, push as bell } from './push.js';
+import { MODES, remind } from './remind.js';
 import { platformOf } from './install.js';
 import { parse } from './parse.js';
 import { clean, pick as shared } from './state.js';
@@ -59,9 +61,13 @@ const save = () => {
     localStorage.setItem('imm1', JSON.stringify(s));
   } catch {}
   syncSoon();
+  bellSoon();
 };
 // ตัวที่กำลังกรอกแต่ยังไม่ได้กดจด ก็ต้องแสดงได้
 const useOwn = () => setOwn({ ...s.own, ...(page === 'scan' || page === 'own' ? sc.own : null) });
+let bellT = 0,
+  bellNote = '',
+  bellTry = 0;
 let cur = slotAt(),
   today = key(),
   hist = [],
@@ -674,7 +680,10 @@ function render() {
     page === 'ob' || page === 'scan' || page === 'med' || page === 'own' || page === 'inst',
   );
   if (page === 'scan') scanView();
-  if (page === 'me') me();
+  if (page === 'me') {
+    me();
+    bellView();
+  }
   $('nav').style.setProperty(
     '--pg',
     page === 'today'
@@ -1708,7 +1717,7 @@ const show = (p) => {
   seq = [];
   ordQ = {};
   toast = '';
-  msg = '';
+  msg = bellNote = '';
   $('nr').hidden = true;
   for (const i of PG) $(i).style.minHeight = '';
   render();
@@ -2082,6 +2091,7 @@ const sync = createSync(
         localStorage.setItem('imm1', JSON.stringify(s));
       } catch {}
       render();
+      bellSoon();
     },
   },
   (x) => {
@@ -2308,6 +2318,7 @@ $('me').onclick = (e) => {
     me();
   } else if (b.dataset.sy) syncDo(b.dataset.sy);
   else if (b.id === 'me-inst') openInstall();
+  else if (b.dataset.bell) bellDo(b.dataset.bell);
   else if (b.id === 'me-med') openMed();
   else if (b.dataset.med) openMed(b.dataset.med);
   else if (b.dataset.up) raiseMed(b.dataset.up);
@@ -3003,6 +3014,110 @@ document.addEventListener('focusout', () => {
 vv?.addEventListener('resize', () => setTimeout(lift, 30));
 save();
 render();
+// แจ้งเตือน: วางแผนในเครื่อง ส่งขึ้นเซิร์ฟเวอร์แค่เวลา
+function bellPlan() {
+  const days = [];
+  for (let n = 0; n < 14; n++) {
+    const date = key(ago(-n)),
+      d = n ? { t: {}, r: {} } : day(date),
+      items = [];
+    const slots = Object.keys(S).filter((k) => S[k].core.length);
+    for (const x of planDay(s.meds, date, date < s.start ? [] : slots))
+      items.push({
+        kind: x.kind,
+        t: x.t,
+        n: x.kind === 'med' ? +!d.r?.[x.key] : S[x.slot].core.filter((i) => !d.t[x.slot + i]).length,
+      });
+    days.push({ date, off: !!d.off, items });
+  }
+  const plan = remind(days, bell.mode, Date.now());
+  if (bellTry > Date.now() - 6e5)
+    plan.unshift({ kind: 'try', t: bellTry, title: 'Meehaeng', body: 'แจ้งเตือนใช้งานได้แล้ว' });
+  return plan;
+}
+function bellNow() {
+  clearTimeout(bellT);
+  if (!bell.mode) return;
+  return bell.send(bellPlan()).catch(() => {});
+}
+function bellSoon() {
+  clearTimeout(bellT);
+  if (bell.mode) bellT = setTimeout(bellNow, 1500);
+}
+function bellView() {
+  const w = where(),
+    need = w.startsWith('ios') || w.endsWith('inapp'),
+    on = !!bell.mode,
+    denied = canPush() && Notification.permission === 'denied',
+    b = (k, t, p) =>
+      `<button class="${p === undefined ? 'pill' : ''}" id="bl-${k}" data-bell="${k}" ${p === undefined ? '' : `aria-pressed="${p}"`}>${t}</button>`;
+  $('bls').textContent =
+    bellNote ||
+    (denied
+      ? 'เครื่องนี้ปิดแจ้งเตือนของแอปไว้ เปิดได้ในการตั้งค่าของเครื่อง'
+      : !canPush()
+        ? need
+          ? 'iPhone เตือนได้เมื่อติดตั้งเป็นแอปแล้วเท่านั้น (iOS 16.4 ขึ้นไป)'
+          : 'เบราว์เซอร์นี้ไม่รองรับแจ้งเตือน'
+        : !on
+          ? 'เตือนเฉพาะที่ยังไม่ได้จด จดแล้วไม่กวน'
+          : {
+              few: 'อาหารเสริมเตือนวันละครั้งตอนค่ำ เฉพาะวันที่ยังจดไม่ครบ ส่วนยาเตือนตามเวลา',
+              each: 'เตือนหลังเวลาของแต่ละมื้อครึ่งชั่วโมง เฉพาะมื้อที่ยังไม่จด ส่วนยาเตือนตามเวลา',
+              med: 'เตือนตามเวลายาเท่านั้น',
+            }[bell.mode]);
+  const focus = document.activeElement?.id;
+  $('blb').innerHTML = denied
+    ? ''
+    : !canPush()
+      ? need
+        ? b('inst', 'ดูวิธีติดตั้ง')
+        : ''
+      : on
+        ? Object.entries(MODES)
+            .map(([k, t]) => b(k, t, bell.mode === k))
+            .join('') + b('off', 'ปิด', false)
+        : b('on', 'เปิดแจ้งเตือน');
+  $('blt').hidden = !on || denied;
+  if (focus?.startsWith('bl-')) $(focus)?.focus({ preventScroll: true });
+}
+async function bellDo(k) {
+  bellNote = '';
+  if (k === 'inst') return openInstall();
+  if (k === 'on') {
+    try {
+      const r = await bell.turnOn('few');
+      if (r === 'granted') {
+        await bell.send(bellPlan());
+        snackNow('เปิดแจ้งเตือนแล้ว');
+      } else if (r === 'default') bellNote = 'ยังไม่ได้อนุญาต แตะเปิดอีกครั้งได้เมื่อพร้อม';
+    } catch {
+      await bell.turnOff().catch(() => {});
+      bellNote = 'เปิดไม่สำเร็จ ตรวจอินเทอร์เน็ตแล้วลองใหม่';
+    }
+  } else if (k === 'off') {
+    await bell.turnOff().catch(() => {});
+    snackNow('ปิดแจ้งเตือนแล้ว');
+  } else if (k === 'try') {
+    // เซิร์ฟเวอร์ตรวจทุก 5 นาที
+    bellTry = Math.ceil((Date.now() + 15e3) / 6e4) * 6e4;
+    try {
+      await bell.send(bellPlan());
+      bellNote = 'ส่งแล้ว ปิดหน้าจอรอได้เลย จะถึงใน 6 นาที';
+    } catch {
+      bellNote = 'ส่งไม่สำเร็จ ลองใหม่อีกครั้ง';
+    }
+  } else if (k in MODES) {
+    bell.setMode(k);
+    bellNow();
+  }
+  bellView();
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) bellNow();
+});
+addEventListener('online', bellNow);
+
 // ติดตั้งเป็นแอป: Android มีหน้าต่างติดตั้งให้เรียก ส่วน iPhone ต้องกดจากเมนูแชร์เอง
 let ask = null,
   instBack = 'today';
@@ -3147,3 +3262,13 @@ document.addEventListener('visibilitychange', syncTick);
 addEventListener('online', syncTick);
 
 if ('serviceWorker' in navigator && window.isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});
+
+// ยังไม่ได้ตั้งค่าฝั่งเซิร์ฟเวอร์ ก็ไม่ต้องแสดงหัวข้อนี้ เปิดใช้อยู่แล้วแสดงเสมอเพื่อให้ปิดได้
+bell.ready().then((ok) => {
+  $('bl').hidden = !ok && !bell.mode;
+  bellView();
+});
+bell
+  .check()
+  .then(bellNow)
+  .catch(() => {});

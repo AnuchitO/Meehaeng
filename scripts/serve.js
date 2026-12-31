@@ -3,7 +3,10 @@ import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { extname, join, normalize, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import * as push from '../api/push.js';
 import * as vault from '../api/vault.js';
+
+const API = { '/api/vault': vault, '/api/push': push };
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const PORT = +process.env.PORT || 4173;
@@ -22,8 +25,8 @@ const HEADERS = Object.fromEntries(
   JSON.parse(await readFile(join(ROOT, 'vercel.json'), 'utf8')).headers[0].headers.map((h) => [h.key, h.value]),
 );
 
-async function api(req, res) {
-  const run = vault[req.method];
+async function api(handlers, req, res) {
+  const run = handlers[req.method];
   if (!run) return res.writeHead(405).end();
   const parts = [];
   for await (const c of req) parts.push(c);
@@ -38,7 +41,8 @@ async function api(req, res) {
 }
 
 createServer(async (req, res) => {
-  if (req.url.split('?')[0] === '/api/vault') return api(req, res);
+  const handlers = API[req.url.split('?')[0]];
+  if (handlers) return api(handlers, req, res);
   try {
     const path = decodeURIComponent(new URL(req.url, 'http://x').pathname);
     const file = normalize(join(ROOT, path.endsWith('/') ? `${path}index.html` : path));
