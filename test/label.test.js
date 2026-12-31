@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readLabel } from '../js/label.js';
+import { guess, isFood, readLabel } from '../js/label.js';
 
 const words = (text, h = 40) => text.split(/\s+/).map((t) => ({ text: t, h }));
 const ids = (w) =>
@@ -41,4 +41,24 @@ test('อ่านขนาดแพ็ก และไม่เชื่อเ�
   assert.equal(readLabel(words('Double X 62 tablets'))[0].size, 186);
   assert.equal(readLabel(words('All Plant Protein 450 g'))[0].size, 450);
   assert.equal(readLabel(words('Bio C Plus 88 Tablets'))[0].size, undefined);
+});
+
+test('อาหารที่เขียนว่ามีโอเมก้าหรือโปรตีน ไม่ใช่อาหารเสริม', () => {
+  for (const x of ['SEALECT TUNA STEAK Omega 3 Protein 28 g', 'CHOCO BAR HIGH PROTEIN 15 g', 'Yogurt with Probiotic']) {
+    assert.deepEqual(ids(words(x)), [], x);
+    assert.ok(isFood(words(x)), x);
+  }
+  assert.ok(!isFood(words('NUTRILITE Protein Powder Chocolate')));
+});
+
+test('ยี่ห้ออื่นไม่ถูกจดเป็นตัวในรายการ แต่ได้ชื่อไปกรอกต่อ', () => {
+  for (const x of ['VITAMIN C 1000 mg', 'Fish Oil Omega 3', 'WHEY PROTEIN', 'Vitamin B Complex'])
+    assert.deepEqual(ids(words(x)), [], x);
+  assert.deepEqual(guess([...words('CALCIUM 600', 90), ...words('Dietary Supplement 60 Tablets', 40)]), {
+    n: 'Calcium 600',
+    unit: 'เม็ด',
+    box: 60,
+  });
+  assert.equal(guess(words('Magnesium 90 Capsules')).unit, 'แคปซูล');
+  assert.equal(guess(words('12 | -- 3')), null);
 });

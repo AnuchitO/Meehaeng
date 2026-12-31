@@ -29,7 +29,7 @@ import { clean, pick as shared } from './state.js';
 import { createSync } from './sync.js';
 import { isNewer, readVersion } from './update.js';
 import { APP } from './version.js';
-import { readLabel } from './label.js';
+import { guess, isFood, readLabel } from './label.js';
 import { canScanLive, frame, imageOf, loadReader, PASSES, readWords } from './scan.js';
 
 const $ = (i) => document.getElementById(i);
@@ -816,56 +816,66 @@ const setShelf = (v) => {
     localStorage.setItem(VKEY, v);
   } catch {}
 };
-// ของเป็นแถว เวลาเป็นช่อง แยกกลุ่มตามวันที่กิน
+// ของเป็นแถว วันเป็นช่อง 7 วันนับจากวันนี้ ในช่องบอกว่ากินช่วงไหน
 function week() {
-  const own = (i) => Object.keys(S).filter((k) => S[k].all.includes(i)),
+  const ks = Object.keys(S),
     items = Object.keys(I).filter(uses),
     daily = items.filter((i) => I[i].per),
     lift = items.filter((i) => !I[i].per),
-    meds = Object.entries(s.meds || {})
-      .filter(([, m]) => !m.e || m.e >= today)
-      .sort(([, x], [, y]) => x.o - y.o),
-    cols = Object.keys(WHEN).filter((k) => k !== 'z' || meds.some(([, m]) => m.w.includes('z'))),
-    time = { ...MEAL };
+    meds = medsSorted().filter(([, m]) => !m.e || m.e >= today),
+    days = [0, 1, 2, 3, 4, 5, 6].map((n) => ({ d: ago(-n), k: key(ago(-n)) })),
+    time = { ...MEAL },
+    d0 = day(),
+    slots = Object.keys(WHEN).filter((k) => k !== 'z' || meds.some(([, m]) => m.w.includes('z')));
   for (const x of planDay(
     s.meds,
     today,
-    Object.keys(S).filter((k) => S[k].core.length),
+    ks.filter((k) => S[k].core.length),
   ))
     if (x.kind === 'sup') time[x.slot] = x.t;
-  const dot = (k, n, t) => `<td><i class="d-${k}">${n}</i>${t ? `<small>${t}</small>` : ''}</td>`,
-    row = (id, pic, name, sub, cell) =>
-      `<tr id="w-${id}" data-w="${id}"><th scope="row"><button id="wb-${id}">${pic}<span><b>${name}</b><small>${sub}</small></span></button></th>${cols.map(cell).join('')}</tr>`,
+  const NAME = { m: 'เช้า', n: 'บ่าย', e: 'เย็น', z: 'นอน' },
+    pill = (k, done) => `<i class="d-${k} ${done ? 'ok' : ''}">${done ? '✓' : NAME[k]}</i>`,
+    row = (id, pic, name, sub, cells) =>
+      `<tr data-w="${id}"><th scope="row"><button id="wb-${id}">${pic}<span><b>${name}</b><small>${sub}</small></span></button></th>${cells}</tr>`,
+    each = (f) => days.map((x, n) => `<td class="${n ? '' : 'now'}">${f(x, n)}</td>`).join(''),
     supRow = (i) =>
-      row(i, icon(i), I[i].n, `ครั้งละ ${I[i].u} ${I[i].unit}`, (k) =>
-        own(i).includes(k) ? dot(k, I[i].u) : '<td></td>',
+      row(
+        i,
+        icon(i),
+        I[i].n,
+        `ครั้งละ ${I[i].u} ${I[i].unit}`,
+        each(({ k }, n) =>
+          k < s.start
+            ? ''
+            : ks
+                .filter((q) => S[q].core.includes(i))
+                .map((q) => pill(q, !n && d0.t[q + i]))
+                .join(''),
+        ),
       ),
     medRow = ([id, m]) =>
       row(
         id,
         MEDI,
         esc(m.n),
-        [
-          m.d && esc(m.d),
-          m.s > today && `เริ่ม ${th(new Date(m.s + 'T12:00'))}`,
-          m.e && `ถึง ${th(new Date(m.e + 'T12:00'))}`,
-        ]
-          .filter(Boolean)
-          .join(' ') || 'ตามฉลาก',
-        (k) => (m.w.includes(k) ? dot(k, m.d.match(/^[\d./½¼]{1,4}/)?.[0] || '✓', hhmm(timeOf(m, k))) : '<td></td>'),
+        [m.d && esc(m.d), m.w.map((w) => hhmm(timeOf(m, w))).join(' ')].filter(Boolean).join('<br>'),
+        each(({ k }, n) => (activeOn(m, k) ? m.w.map((w) => pill(w, !n && d0.r?.[`${id}:${w}`])).join('') : '')),
       ),
-    group = (name, all, rows, note) =>
-      rows.length
-        ? `<tbody><tr class="gp"><th colspan="${cols.length + 1}"><div><b>${name}${all ? ` ${note}` : ''}</b><span class="dy ${all ? '' : 'no'}" role="img" aria-label="${note}">${['จ', 'อ', 'พ', 'พฤ', 'ศ', 'ส', 'อา'].map((d) => `<u>${d}</u>`).join('')}</span></div>${all ? '' : `<small>${note}</small>`}</th></tr>${rows.join('')}</tbody>`
-        : '',
-    sum = (k) => daily.filter((i) => own(i).includes(k)).length + meds.filter(([, m]) => m.w.includes(k)).length;
+    liftRow = (i) => {
+      const q = ks.find((x) => S[x].all.includes(i));
+      return row(
+        i,
+        icon(i),
+        I[i].n,
+        `ครั้งละ ${I[i].u} ${I[i].unit}`,
+        `<td colspan="7"><p class="lf">เฉพาะวันที่เล่นเวท ${pill(q, d0.t[q + i])}</p></td>`,
+      );
+    };
   $('wk').innerHTML =
     items.length + meds.length
-      ? `<table><thead><tr><td></td>${cols.map((k) => `<th scope="col" class="d-${k}">${WHEN[k] === 'กลางวัน' ? 'บ่าย' : WHEN[k]}<small>${hhmm(time[k])}</small></th>`).join('')}</tr></thead>` +
-        group('ยา', true, meds.map(medRow), 'ทุกวัน') +
-        group('อาหารเสริม', true, daily.map(supRow), 'ทุกวัน') +
-        group('เสริมวันเวท', false, lift.map(supRow), 'เฉพาะวันที่เล่นเวท ไม่กินก็ได้') +
-        `<tfoot><tr><th scope="row">ทุกวันรวม</th>${cols.map((k) => `<td>${sum(k) ? `<b>${sum(k)}</b><small>อย่าง</small>` : '–'}</td>`).join('')}</tr></tfoot></table><p>ตัวเลขในวงคือจำนวนต่อครั้ง แตะชื่อเพื่อดูหรือแก้</p>`
+      ? `<p id="wkl">${slots.map((k) => `<span class="d-${k}">${k === 'z' ? 'ก่อนนอน' : NAME[k]} ${hhmm(time[k])}</span>`).join('')}</p>` +
+        `<table><thead><tr><td></td>${days.map(({ d }, n) => `<th scope="col" class="${n ? '' : 'now'}"><b>${DN[d.getDay()]}</b><small>${n ? d.getDate() : 'วันนี้'}</small></th>`).join('')}</tr></thead>` +
+        `<tbody>${meds.map(medRow).join('')}${daily.map(supRow).join('')}${lift.map(liftRow).join('')}</tbody></table><p>ช่องว่างคือวันนั้นไม่ต้องกิน แตะชื่อเพื่อดูหรือแก้</p>`
       : '<p>ยังไม่มีของในรายการ กดเพิ่มของด้านล่างได้เลย</p>';
 }
 function shelfView() {
@@ -2694,11 +2704,11 @@ $('obb').addEventListener('keydown', (e) => {
   }
 });
 // ถ่ายรูปหรือสแกนฉลาก แล้วจดให้เอง ทุกขั้นทำในเครื่องนี้
-let sc = { from: 'shelf', got: {}, own: {}, note: '', busy: false },
+let sc = { from: 'shelf', got: {}, own: {}, names: [], note: '', busy: false },
   cam = null;
 const packOf = (i, g) => (i === 'p' && g.size ? Math.round(g.size / 20) : g.size || I[i].box || 0);
 function openScan(from) {
-  sc = { from, got: {}, own: {}, note: '', busy: false };
+  sc = { from, got: {}, own: {}, names: [], note: '', busy: false };
   show('scan');
 }
 function scanView() {
@@ -2706,6 +2716,9 @@ function scanView() {
     first = fresh0();
   $('sch').textContent = first ? 'มีอาหารเสริมอะไรบ้าง' : 'ซื้ออะไรมาเพิ่ม';
   $('scr').textContent = sc.note;
+  $('scu').innerHTML = sc.names
+    .map((x, n) => `<button id="su-${n}" data-n="${n}">“${esc(x.n)}”<span>กรอกต่อ</span></button>`)
+    .join('');
   $('scl').classList.toggle('off', sc.busy);
   $('scf').disabled = sc.busy;
   $('scs').hidden = !canScanLive() || !!cam;
@@ -2737,12 +2750,15 @@ const say = (t) => {
 };
 const loading = (p) => say(`เตรียมตัวอ่านฉลาก ${Math.round(p * 100)}% ครั้งแรกใช้เวลาหน่อย`);
 async function readImage(src) {
-  let hits = [];
+  let name = null;
   for (const pass of PASSES) {
-    hits = readLabel(await readWords(src, pass));
-    if (hits.length) break;
+    const words = await readWords(src, pass),
+      hits = readLabel(words);
+    if (hits.length) return { hits };
+    if (isFood(words)) return { hits, food: true };
+    name ??= guess(words);
   }
-  return hits;
+  return { hits: [], name };
 }
 $('scf').onchange = async (e) => {
   const files = [...e.target.files],
@@ -2750,7 +2766,9 @@ $('scf').onchange = async (e) => {
   e.target.value = '';
   if (!files.length) return;
   me.busy = true;
+  me.names = [];
   let n = 0,
+    food = 0,
     bad = 0;
   try {
     say('');
@@ -2759,22 +2777,24 @@ $('scf').onchange = async (e) => {
       if (sc !== me) return;
       say(`กำลังอ่านรูปที่ ${k + 1} จาก ${files.length}`);
       try {
-        const h = await readImage(await imageOf(f));
+        const r = await readImage(await imageOf(f));
         if (sc !== me) return;
-        if (!h.length) bad++;
-        n += found(h).length;
+        if (r.food) food++;
+        else if (r.name) me.names.push(r.name);
+        else if (!r.hits.length) bad++;
+        n += found(r.hits).length;
       } catch {
         bad++;
       }
     }
     me.busy = false;
-    say(
-      n
-        ? `เจอ ${n} อย่าง ตรวจจำนวนแล้วกดจดได้เลย${bad ? ` อีก ${bad} รูปอ่านไม่ออก กรอกเองได้เลย` : ''}`
-        : bad
-          ? 'ยังอ่านชื่อไม่ออก ลองถ่ายใกล้ ๆ ให้ชื่อตรงและสว่าง หรือกดกรอกเอง'
-          : 'ตัวนี้อยู่ในรายการแล้ว ปรับจำนวนได้เลย',
-    );
+    const notes = [
+      n && `เจอ ${n} อย่าง ตรวจจำนวนแล้วกดจดได้เลย`,
+      me.names.length && `มี ${me.names.length} อย่างที่เราไม่รู้จัก แตะชื่อเพื่อกรอกต่อ`,
+      food && 'รูปนี้ดูเหมือนอาหาร ตรงนี้จดได้เฉพาะอาหารเสริม',
+      bad && (n ? `อีก ${bad} รูปอ่านไม่ออก กรอกเองได้เลย` : 'ยังอ่านชื่อไม่ออก ลองถ่ายใกล้ ๆ ให้ชื่อตรงและสว่าง หรือกดกรอกเอง'),
+    ].filter(Boolean);
+    say(notes.join(' ') || 'ตัวนี้อยู่ในรายการแล้ว ปรับจำนวนได้เลย');
   } catch {
     me.busy = false;
     if (sc === me) say('เปิดตัวอ่านฉลากไม่ได้ กดกรอกเองได้เลย');
@@ -2803,7 +2823,7 @@ $('scs').onclick = async () => {
     scanView();
     await $('scv').play();
     await loadReader(loading);
-    say('ส่องฉลากทีละขวด เจอแล้วจะขึ้นด้านล่าง');
+    say('ส่องฉลากทีละขวด เจอแล้วจะขึ้นด้านล่าง ถ้าไม่ขึ้นให้ใช้ถ่ายรูปแทน');
     let turn = 0;
     while (cam === c && sc === me) {
       const add = found(readLabel(await readWords(frame($('scv')), PASSES[turn++ % PASSES.length])));
@@ -2878,10 +2898,10 @@ $('sco').onclick = () => record(true);
 $('snap').onclick = () => openScan('shelf');
 // กรอกอาหารเสริมเอง เมื่อสแกนไม่ได้หรือไม่มีในรายการ
 let of = null;
-function openOwn(id = '') {
-  const o = s.own?.[id];
+function openOwn(id = '', read = null) {
+  const o = s.own?.[id] || read;
   stopCam();
-  of = { id, w: o ? [...o.w] : ['m'], unit: o?.unit || 'เม็ด', sure: false };
+  of = { id, read, w: o?.w ? [...o.w] : ['m'], unit: o?.unit || 'เม็ด', sure: false };
   $('ow-n').value = o?.n || '';
   $('ow-u').value = o?.u || 1;
   $('ow-b').value = o?.box || '';
@@ -2909,7 +2929,7 @@ function ownCheck() {
 function ownForm() {
   const chip = (g, v, t, on) =>
     `<button id="ow-${g}-${v}" data-g="${g}" data-v="${v}" aria-pressed="${on}">${t}</button>`;
-  $('owh').textContent = of.id ? 'แก้อาหารเสริม' : 'กรอกอาหารเสริมเอง';
+  $('owh').textContent = of.id ? 'แก้อาหารเสริม' : of.read ? 'ตรวจชื่อและจำนวนก่อน' : 'กรอกอาหารเสริมเอง';
   $('ow-w').innerHTML = Object.entries(S)
     .map(([k, q]) => chip('w', k, q.n, of.w.includes(k)))
     .join('');
@@ -2930,6 +2950,10 @@ const useChanged = () => {
   if (s.days[today]) s.days[today].c = CORE();
 };
 $('scn').onclick = () => openOwn();
+$('scu').onclick = (e) => {
+  const b = e.target.closest('button');
+  if (b) openOwn('', sc.names[b.dataset.n]);
+};
 $('own').addEventListener('input', ownCheck);
 $('own').addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && e.target.matches('input')) e.target.blur();
@@ -2971,6 +2995,7 @@ $('own').onclick = (e) => {
       to = old?.[0] || 'x' + Date.now().toString(36);
     if (!old || !uses(to)) sc.own[to] = o;
     sc.got[to] ??= { n: 1 };
+    sc.names = sc.names.filter((x) => x !== of.read);
     sc.note = old && uses(to) ? `${o.n} มีอยู่แล้ว จะเติมของให้` : `เพิ่ม ${o.n} แล้ว กดจดด้านล่างได้เลย`;
     show('scan');
     $('scok').scrollIntoView({ block: 'end' });
