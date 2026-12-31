@@ -99,23 +99,65 @@ let used = null;
 export const setUsed = (ids) => {
   used = Array.isArray(ids) ? ids : null;
 };
-export const uses = (id) => (used ? used.includes(id) : id !== 'q');
+export const uses = (id) => (used ? used.includes(id) : id !== 'q' && !isOwn(id));
 
-const slot = (n, t, daily, extra) => ({
+// อาหารเสริมที่ผู้ใช้กรอกเอง id ขึ้นต้นด้วย x เก็บแยกจากรายการในแอป
+export const UNITS = { เม็ด: 'ขวด', แคปซูล: 'ขวด', ซอง: 'กล่อง', ช้อน: 'กระป๋อง' };
+export const isOwn = (id) => /^x[a-z0-9]{1,12}$/.test(id);
+const whole = (v, lo, hi) => (Number.isInteger(+v) && +v >= lo && +v <= hi ? +v : null);
+// ชื่อถูกนำไปแสดงใน HTML จึงตัดอักขระที่เป็นโค้ดได้ออกตั้งแต่ต้น
+export function cleanOwn(all) {
+  const out = {};
+  for (const [id, o] of Object.entries(all || {})) {
+    if (!isOwn(id) || !o || typeof o.n !== 'string') continue;
+    const n = o.n
+      .replace(/[<>"`&]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 30)
+      .trim();
+    const w = ['m', 'n', 'e'].filter((k) => Array.isArray(o.w) && o.w.includes(k));
+    const u = whole(o.u, 1, 50);
+    if (!n || !w.length || !u || !Object.hasOwn(UNITS, o.unit)) continue;
+    out[id] = { n, u, unit: o.unit, w, box: whole(o.box, 1, 9999) || 0 };
+  }
+  return out;
+}
+export const setOwn = (all) => {
+  for (const id of Object.keys(I)) if (isOwn(id)) delete I[id];
+  for (const [id, o] of Object.entries(cleanOwn(all))) {
+    const pk = UNITS[o.unit];
+    I[id] = {
+      ...o,
+      d: `${o.u} ${o.unit}`,
+      pk,
+      pg: o.box ? `1 ${pk} ${o.box} ${o.unit}` : '',
+      pr: 0,
+      full: o.box || null,
+      per: o.u * o.w.length,
+      re: new RegExp(o.n.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'g'),
+    };
+  }
+};
+const ownIn = (k) => Object.keys(I).filter((id) => isOwn(id) && I[id].w.includes(k));
+
+const slot = (k, n, t, daily, extra) => ({
   n,
   t,
-  all: [...daily, ...extra],
+  get all() {
+    return [...daily, ...ownIn(k), ...extra];
+  },
   get core() {
-    return daily.filter(uses);
+    return [...daily, ...ownIn(k)].filter(uses);
   },
   get opt() {
     return extra.filter(uses);
   },
 });
 export const S = {
-  m: slot('เช้า', '09:00–10:00', ['p', 'dx', 'c', 'b', 'o', 'q'], []),
-  n: slot('บ่าย', '13:00–14:00', ['dx'], ['z']),
-  e: slot('เย็น', '18:30–19:30', ['p'], ['k']),
+  m: slot('m', 'เช้า', '09:00–10:00', ['p', 'dx', 'c', 'b', 'o', 'q'], []),
+  n: slot('n', 'บ่าย', '13:00–14:00', ['dx'], ['z']),
+  e: slot('e', 'เย็น', '18:30–19:30', ['p'], ['k']),
 };
 export const CORE = () => Object.keys(S).flatMap((k) => S[k].core.map((i) => k + i));
 

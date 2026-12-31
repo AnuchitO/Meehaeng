@@ -1,5 +1,5 @@
 // อ่านประโยคที่ผู้ใช้พิมพ์ด้วยกฎล้วน ๆ ไม่ใช้ AI
-import { I } from './catalog.js';
+import { I, isOwn } from './catalog.js';
 
 // คำปฏิเสธ กลืนคำกริยาที่ตามมาด้วย เช่น "ลืมกิน" "ยังไม่ได้ทาน"
 const NEG = '(?:ยังไม่ได้|ยังไม่|ไม่ได้|ไม่เอา|ไม่|ยกเว้น|ข้าม|เว้น|ขาด|ลืม|งด(?!ื)|อย่า|ห้าม)(?:\\s*(?:ต้อง|อยาก)?\\s*(?:กิน|ทาน|ดื่ม))?';
@@ -61,12 +61,18 @@ export function parse(raw, meds = []) {
     medAny =
       !med.length && !medNo.length && !!ym && !neg(ym.index + ym[0].indexOf('ยา'), ym.index + ym[0].indexOf('ยา') + 2),
     medAll = medAny && /ครบ|ทุกตัว|ทั้งหมด/.test(x);
-  for (const [i, v] of Object.entries(I))
+  // ชื่อที่ผู้ใช้กรอกเองมาก่อน ยาวก่อน แล้วปิดทับไว้ ไม่ให้ "วิตามินซีผง" ไปนับเป็น Bio C ด้วย
+  const list = Object.entries(I).sort(
+    ([a, v], [b, w]) => isOwn(b) - isOwn(a) || (isOwn(a) ? w.n.length - v.n.length : 0),
+  );
+  for (const [i, v] of list) {
     for (const m of x.matchAll(v.re)) {
       // "โปรตีนหมดแล้ว" คือของหมด ไม่ใช่กินแล้ว
       if (/^\s*(?:ใกล้)?หมด/.test(x.slice(m.index + m[0].length))) continue;
       (neg(m.index, m.index + m[0].length) ? no : yes).push(i);
     }
+    if (isOwn(i)) x = x.replace(v.re, (t) => '•'.repeat(t.length));
+  }
   const slot = /เช้า/.test(x) ? 'm' : /เที่ยง|กลางวัน|บ่าย/.test(x) ? 'n' : /เย็น|ค่ำ|ก่อนนอน|หลังเวท/.test(x) ? 'e' : null;
   const am = x.match(/ครบ|(?:กิน|ทาน)หมดแล้ว|ทุกอย่าง|ทุกตัว|ทั้งชุด/);
   const all =

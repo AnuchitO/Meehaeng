@@ -1,0 +1,67 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { CORE, I, S, cleanOwn, setOwn, setUsed } from '../js/catalog.js';
+import { parse } from '../js/parse.js';
+import { clean, merge } from '../js/state.js';
+
+const cal = { n: 'แคลเซียม', u: 2, unit: 'เม็ด', w: ['m', 'e'], box: 60 };
+const D = '2026-12-31';
+const mk = (o = {}) => clean({ start: D, days: {}, stock: {}, log: [], ...o });
+const reset = () => (setOwn({}), setUsed(null));
+
+test('ตัวที่กรอกเองเข้าชุดตามเวลาที่เลือก', () => {
+  setOwn({ x1: cal });
+  assert.ok(!CORE().includes('mx1'), 'ยังไม่จด ยังไม่นับ');
+  setUsed(['c', 'x1']);
+  assert.deepEqual(CORE(), ['mc', 'mx1', 'ex1']);
+  assert.ok(S.e.all.includes('x1'));
+  assert.equal(I.x1.per, 4);
+  reset();
+  assert.ok(!I.x1);
+});
+
+test('ข้อมูลที่กรอกผิดหรือมีโค้ด ไม่หลุดเข้ามา', () => {
+  const n = cleanOwn({ x1: { ...cal, n: '<img src=x onerror="a">' } }).x1.n;
+  assert.doesNotMatch(n, /[<>"&]/);
+  for (const bad of [{ n: ' <> ' }, { u: 0 }, { u: 1.5 }, { w: [] }, { unit: 'constructor' }])
+    assert.deepEqual(cleanOwn({ x1: { ...cal, ...bad } }), {});
+  assert.deepEqual(cleanOwn({ c: cal, __x: cal }), {});
+});
+
+test('เก็บและอ่านกลับได้ครบ แม้เครื่องนี้ยังไม่รู้จัก', () => {
+  reset();
+  const o = mk({
+    own: { x1: cal },
+    use: ['c', 'x1', 'xno'],
+    stock: { x1: { n: 60, at: 0, d: D } },
+    days: { [D]: { t: { mx1: 5, mxno: 5 }, c: ['mc', 'mx1'] } },
+    log: [{ d: D, q: { x1: 1 } }],
+  });
+  assert.deepEqual(
+    [o.use, o.days[D].t, o.days[D].c, o.stock.x1.n, o.log[0].q],
+    [['c', 'x1'], { mx1: 5 }, ['mc', 'mx1'], 60, { x1: 1 }],
+  );
+});
+
+test('สองเครื่องกรอกคนละตัว ได้ครบทั้งคู่ และชื่อไม่หาย', () => {
+  const b = mk({ use: ['c'] });
+  const l = mk({ use: ['c', 'x1'], own: { x1: cal } });
+  const r = mk({ use: ['c', 'x2'], own: { x2: { ...cal, n: 'เหล็ก' } } });
+  const m = merge(b, l, r);
+  assert.deepEqual(
+    [m.use, Object.keys(m.own).sort()],
+    [
+      ['c', 'x1', 'x2'],
+      ['x1', 'x2'],
+    ],
+  );
+  assert.ok(merge(l, l, b).own.x1);
+});
+
+test('พิมพ์บอกด้วยชื่อที่กรอกเองได้ และไม่ปนกับตัวในรายการ', () => {
+  setOwn({ x1: { ...cal, n: 'วิตามินซีผง' }, x2: { ...cal, n: 'B12 (NOW)' } });
+  assert.deepEqual(parse('กินวิตามินซีผงแล้ว').yes, ['x1']);
+  assert.deepEqual(parse('กิน b12 (now) กับวิตามินซีแล้ว').yes.sort(), ['c', 'x2']);
+  assert.deepEqual(parse('ยังไม่ได้กินวิตามินซีผง').no, ['x1']);
+  reset();
+});

@@ -2,16 +2,20 @@ import {
   I,
   S,
   CORE,
+  cleanOwn,
   LEGACY,
   coreOf,
   goalOf,
   isFull,
+  isOwn,
   medsOf,
   setDoses,
+  setOwn,
   setUsed,
   slotAt,
   stage,
   total,
+  UNITS,
   uses,
 } from './catalog.js';
 import { FOOD, GAPS, WHEN, activeOn, dosesOn, esc, hhmm, planDay, tabOf, waitUntil } from './meds.js';
@@ -56,6 +60,8 @@ const save = () => {
   } catch {}
   syncSoon();
 };
+// ตัวที่กำลังกรอกแต่ยังไม่ได้กดจด ก็ต้องแสดงได้
+const useOwn = () => setOwn({ ...s.own, ...(page === 'scan' || page === 'own' ? sc.own : null) });
 let cur = slotAt(),
   today = key(),
   hist = [],
@@ -80,6 +86,7 @@ const push = () => {
       log: s.log,
       use: s.use || null,
       meds: s.meds || {},
+      own: s.own || {},
       okf: s.okf || 0,
       oky: s.oky || '',
     }),
@@ -167,7 +174,11 @@ const art = {
   z: tab(19, 20, '#a9b8c9', 12),
   k: '<rect x="8" y="4" width="22" height="31" rx="2" fill="#ef6f8f"/><path d="M8 9h22M8 30h22" stroke="#fff8" stroke-width="1.500"/><circle cx="19" cy="20" r="6" fill="#ffd9e2"/>',
 };
-const icon = (id) => `<svg class="i" viewBox="0 0 38 40" aria-hidden="true">${art[id]}</svg>`;
+// ตัวที่กรอกเองใช้รูปเม็ดยากลาง ๆ รูปเดียวกัน
+const artOf = (id) =>
+  art[id] ||
+  '<rect x="5" y="11" width="28" height="17" rx="8.500" fill="#2f9c8f"/><path d="M19 11h5.500a8.500 8.500 0 0 1 0 17H19z" fill="#d9f2ee"/>';
+const icon = (id) => `<svg class="i" viewBox="0 0 38 40" aria-hidden="true">${artOf(id)}</svg>`;
 const POS = [
   [142, 232],
   [181, 238],
@@ -346,7 +357,7 @@ function pet() {
    .slice(0, 10)
    .map(
      (k, i) =>
-       `<g transform="translate(${POS[i][0] - 17} ${POS[i][1] - 18}) scale(.9)"><g class="${fresh.has(k) ? 'new' : ''}" style="animation-delay:${fresh.has(k) ? [...fresh].indexOf(k) * 0.13 : 0}s">${art[k.slice(1)]}</g></g>`,
+       `<g transform="translate(${POS[i][0] - 17} ${POS[i][1] - 18}) scale(.9)"><g class="${fresh.has(k) ? 'new' : ''}" style="animation-delay:${fresh.has(k) ? [...fresh].indexOf(k) * 0.13 : 0}s">${artOf(k.slice(1))}</g></g>`,
    )
    .join('')}
  <path d="M116 196q8-26 34-34" stroke="#fff" stroke-width="7" fill="none" stroke-linecap="round" opacity=".85"/>${held('m', full ? 46 : 56)}${held('e', full ? 314 : 304)}</g>${full ? '<path d="M84 268l-26 8 10 14-10 14 34-4zM276 268l26 8-10 14 10 14-34-4z" fill="#c93f5c"/><rect x="82" y="264" width="196" height="38" rx="9" fill="#ff7d98"/><text x="180" y="290" text-anchor="middle" font-size="23" font-weight="600" fill="#17293b" font-family="Mitr,Noto Sans Thai,sans-serif">ครบทั้งวัน</text>' : ''}`;
@@ -605,6 +616,7 @@ function hello() {
   return { m: 'หิวแล้ว' + nm() + ' กินพร้อมมื้อเช้านะ', n: 'บ่ายแล้ว กินพร้อมของรองท้องนะ', e: 'เวทเสร็จหรือยัง ขอโปรตีนหน่อย' }[cur];
 }
 function render() {
+  useOwn();
   setUsed(s.use);
   setDoses(dosesOn(s.meds, today));
   const d = day(),
@@ -654,9 +666,13 @@ function render() {
   $('ob').hidden = page !== 'ob';
   $('scan').hidden = page !== 'scan';
   $('med').hidden = page !== 'med';
+  $('own').hidden = page !== 'own';
   $('inst').hidden = page !== 'inst';
   if (page !== 'today') $('inb').hidden = true;
-  document.body.classList.toggle('ob', page === 'ob' || page === 'scan' || page === 'med' || page === 'inst');
+  document.body.classList.toggle(
+    'ob',
+    page === 'ob' || page === 'scan' || page === 'med' || page === 'own' || page === 'inst',
+  );
   if (page === 'scan') scanView();
   if (page === 'me') me();
   $('nav').style.setProperty(
@@ -714,16 +730,17 @@ let openI = '',
   ordQ = {},
   toast = '';
 const jar = (id, f) => {
-  const c = {
-      p: '#d3b08f',
-      dx: '#8dbb4e',
-      c: '#a5cf4c',
-      b: '#b39af0',
-      o: '#f08a1d',
-      q: '#63b7d8',
-      z: '#a9b8c9',
-      k: '#ef6f8f',
-    }[id],
+  const c =
+      {
+        p: '#d3b08f',
+        dx: '#8dbb4e',
+        c: '#a5cf4c',
+        b: '#b39af0',
+        o: '#f08a1d',
+        q: '#63b7d8',
+        z: '#a9b8c9',
+        k: '#ef6f8f',
+      }[id] || '#2f9c8f',
     y = 56 - 40 * f;
   return `<svg class="jar" viewBox="0 0 54 62" aria-hidden="true"><rect x="8" y="12" width="38" height="47" rx="9" fill="#fff" stroke="#17293b" stroke-width="2.500"/>${f > 0 ? `<path d="M11 ${y}h32v${Math.max(0, 50 - y)}a6 6 0 0 1-6 6H17a6 6 0 0 1-6-6z" fill="${c}"/>` : ''}<rect x="13" y="3" width="28" height="9" rx="3" fill="#17293b"/><path d="M15 20v26" stroke="#fff" stroke-width="3" stroke-linecap="round" opacity=".7"/></svg>`;
 };
@@ -792,12 +809,14 @@ function stock() {
         op = openI === i;
       if (all && !x.box) return '';
       const t =
-        i === 'z' && l == null
-          ? 'ของเดิม กินจนหมดแล้วค่อยกดหมดแล้ว'
-          : l === 0
-            ? 'หมดแล้ว'
-            : (low(o) ? 'ใกล้' : '') +
-              (dl != null ? `หมด ${th(plus(dl + waitDays()))}` : low(o) ? 'หมด' : 'กินเฉพาะวันเวท');
+        isOwn(i) && l == null
+          ? `${x.d} ${x.w.map((k) => S[k].n).join(' ')} ยังไม่ได้นับจำนวน`
+          : i === 'z' && l == null
+            ? 'ของเดิม กินจนหมดแล้วค่อยกดหมดแล้ว'
+            : l === 0
+              ? 'หมดแล้ว'
+              : (low(o) ? 'ใกล้' : '') +
+                (dl != null ? `หมด ${th(plus(dl + waitDays()))}` : low(o) ? 'หมด' : 'กินเฉพาะวันเวท');
       const near = LV.reduce((a, v) => (Math.abs(v[0] - q.f) < Math.abs(a - q.f) ? v[0] : a), 1);
       const lv = x.box
           ? `<div class="lv">${LV.map(([v, n], k) => `<button id="l-${i}-${k}" data-l="${i}" data-v="${v}" aria-pressed="${l > 0 && near === v}">${jar(i, v)}${n}</button>`).join('')}<button id="z-${i}" data-z="${i}" aria-pressed="${l === 0}">${jar(i, 0)}หมด</button></div>`
@@ -809,7 +828,7 @@ function stock() {
         `<div class="r ${low(o) ? 'low' : ''}"><button class="hd" id="h-${i}" data-o="${i}" aria-expanded="${op}">${jar(i, l == null ? 0.5 : q.f)}<span><b>${x.n}</b>${l || (op && l != null) ? `<strong>เหลือ${e ? 'ราว' : ''} ${remain(i, l)}</strong>${parts(i, l, q, op)}` : ''}<small>${t}</small>${x.box ? `<small class="pg">1 ${x.pk} มี ${qty(i, x.box)}</small>` : ''}</span><span class="n">${l == null ? '' : (dl ?? l) + `<small>${dl != null ? 'วัน' : 'ครั้ง'}</small>`}</span></button>` +
         (op
           ? `<div class="ed">${i === 'dx' ? `<p>${l ? `ถ้ากินครบชุดเสมอ จะเหลือฟอยล์สีละ ${Math.round(l / 3)} เม็ด ` : ''}ฉลากแนะนำเก็บในตู้เย็นหลังเปิด</p>` : i === 'c' ? '<p>กินวันละ 1 เม็ดตามฉลาก</p>' : ''}${x.box ? `<p>${x.pk}ที่เปิดอยู่เหลือประมาณไหน${x.per ? ` (กินวันละ ${qty(i, x.per)})` : ''}</p>${lv}<div class="ln">ยังไม่เปิด ${st} ${x.pk}</div>` : ''}
-   <div class="ln">${x.box ? '' : `<button class="pill" id="z-${i}" data-z="${i}">หมดแล้ว</button>`}<label>หรือใส่เลขตรง ๆ <input id="st-${i}" data-i="${i}" type="number" min="0" max="9999" inputmode="numeric" value="${l ?? ''}"> ${x.unit}</label></div></div>`
+   <div class="ln">${x.box ? '' : `<button class="pill" id="z-${i}" data-z="${i}">หมดแล้ว</button>`}<label>หรือใส่เลขตรง ๆ <input id="st-${i}" data-i="${i}" type="number" min="0" max="9999" inputmode="numeric" value="${l ?? ''}"> ${x.unit}</label></div>${isOwn(i) ? `<div class="ln"><button class="pill" id="ow-${i}" data-own="${i}">แก้ไขหรือเลิกกิน</button></div>` : ''}</div>`
           : '') +
         `</div>`
       );
@@ -818,6 +837,7 @@ function stock() {
   const P = plan(),
     Q = { ...P.q, ...ordQ },
     sum = Object.entries(Q).reduce((a, [i, n]) => a + n * I[i].pr, 0),
+    noPrice = Object.keys(Q).filter((i) => Q[i] > 0 && !I[i].pr),
     mon = P.a.toLocaleDateString('th-TH', { month: 'long' });
   $('jo').hidden = all;
   $('jo').textContent = `รอบ${mon}สั่ง ${Object.values(Q).filter((n) => n > 0).length} อย่าง`;
@@ -838,7 +858,7 @@ function stock() {
         `<button class="pill" style="background:#ffffff90" id="oa-${i}" data-q="${i}" data-v="1">+ ${I[i].n}</button>`,
     )
     .join('')}</div></div>
-  <div style="align-self:end"><p>ราว ${sum.toLocaleString('th-TH')} บาท ตามราคาเว็บ 29 ธ.ค. 2569${Q.q ? ' ไม่รวม Probiotic' : ''}</p><button class="go" id="got" ${sum ? '' : 'disabled'}>ของมาถึงแล้ว เติมให้เลย</button></div>`;
+  <div style="align-self:end"><p>${sum || !noPrice.length ? `ราว ${sum.toLocaleString('th-TH')} บาท ตามราคาเว็บ 29 ธ.ค. 2569${noPrice.length ? ` ไม่รวม ${names(noPrice)}` : ''}` : 'ยังไม่มีราคาของรอบนี้'}</p><button class="go" id="got" ${Object.values(Q).some((n) => n > 0) ? '' : 'disabled'}>ของมาถึงแล้ว เติมให้เลย</button></div>`;
   $('hl').innerHTML = s.log.length
     ? s.log
         .map((x, n) => ({ x, n }))
@@ -1164,7 +1184,7 @@ function nutri() {
   $('nb').hidden = none;
   if (none) return;
   const v = {};
-  for (const [i, n] of Object.entries(c)) for (const [k, x] of Object.entries(NU[i])) v[k] = (v[k] || 0) + x * n;
+  for (const [i, n] of Object.entries(c)) for (const [k, x] of Object.entries(NU[i] || {})) v[k] = (v[k] || 0) + x * n;
   // เกจเดียวกันทุกตัว: 0-40 ยังน้อย, 40-80 พอดี, 80-100 ระวัง (90 = เพดาน)
   const R = Object.entries(NT).map(([k, [n, u, g, m, t]]) => {
     const x = v[k] || 0,
@@ -1212,7 +1232,7 @@ function nutri() {
     )
     .join('');
   const o = cur1,
-    gs = Object.entries(c).filter(([i]) => NU[i][o.k]),
+    gs = Object.entries(c).filter(([i]) => NU[i]?.[o.k]),
     hiM = o.k === 'mg';
   $('one').innerHTML =
     `<div class="t"><b>${o.n}</b><span class="vd ${o.z}">${o.w}</span></div><div class="g"><em style="left:${Math.max(16, Math.min(84, o.at))}%">${nf(o.x)} ${o.u}</em><i style="left:${o.at}%"></i></div><div class="tk"><span style="left:40%">${hiM ? '' : `ควรได้<br><b>${nf(o.g)}</b>`}</span>${o.m ? `<span>ไม่ควรเกิน<br><b>${nf(o.m)}</b></span>` : '<span></span>'}</div>
@@ -1247,7 +1267,7 @@ function nutri() {
     .filter((i) => (I[i].per && uses(i)) || c[i])
     .map(
       (i) =>
-        `<div class="pd">${icon(i)}<div><b>${I[i].n}</b><small>${give[i]}</small></div><span>${nf((c[i] || 0) * I[i].u)}${I[i].per ? '/' + I[i].per : ''}<small>${I[i].unit}</small></span></div>`,
+        `<div class="pd">${icon(i)}<div><b>${I[i].n}</b><small>${give[i] || 'กรอกเอง ยังไม่นับวิตามินของตัวนี้ในหน้านี้'}</small></div><span>${nf((c[i] || 0) * I[i].u)}${I[i].per ? '/' + I[i].per : ''}<small>${I[i].unit}</small></span></div>`,
     )
     .join('');
   $('nn').innerHTML = [...by('hi'), ...lo, ...by('ok')]
@@ -1675,8 +1695,8 @@ $('tg').onclick = (e) => {
   ($('g-' + k) || $('g-off')).focus({ preventScroll: true });
 };
 const SM = matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth',
-  NAMES = ['today', 'garden', 'nut', 'shelf', 'me', 'ob', 'scan', 'med', 'inst'],
-  PG = ['stage', 'prog', 'nut', 'shelf', 'me', 'ob', 'scan', 'med', 'inst'];
+  NAMES = ['today', 'garden', 'nut', 'shelf', 'me', 'ob', 'scan', 'med', 'own', 'inst'],
+  PG = ['stage', 'prog', 'nut', 'shelf', 'me', 'ob', 'scan', 'med', 'own', 'inst'];
 const show = (p) => {
   page = p;
   pick = null;
@@ -1777,6 +1797,7 @@ $('stock').onclick = (e) => {
     stock();
     return $(b.id).focus({ preventScroll: true });
   }
+  if (d.own) return openOwn(d.own);
   const i = d.l || d.s || d.z;
   if (!i) return;
   push();
@@ -1862,7 +1883,7 @@ $('br').onclick = () => {
     return;
   }
   push();
-  s = { ...s, use: null, meds: {}, ...c, okf: 1 };
+  s = { ...s, use: null, meds: {}, own: {}, ...c, okf: 1 };
   $('bt').value = '';
   $('bm').textContent = '';
   seq = [];
@@ -1873,6 +1894,7 @@ $('tu').onclick = () => {
   if (page === 'today') undo();
   else if (hist.length) {
     Object.assign(s, JSON.parse(hist.pop()));
+    useOwn();
     put('');
   }
 };
@@ -1900,6 +1922,7 @@ $('y0').onclick = () => {
 function undo() {
   if (!hist.length) return;
   Object.assign(s, JSON.parse(hist.pop()));
+  useOwn();
   yAck = '';
   go('ย้อนกลับให้แล้ว');
 }
@@ -1959,6 +1982,7 @@ addEventListener('keydown', (e) => {
     page === 'ob' ||
     page === 'scan' ||
     page === 'med' ||
+    page === 'own' ||
     page === 'inst' ||
     e.target.matches('input') ||
     e.metaKey ||
@@ -2034,8 +2058,23 @@ const sync = createSync(
   {
     get: () => shared(s),
     set: (v) => {
-      const { start, days, stock, log, use, name, goal, kg, cm, okf, oky, meds } = v;
-      s = { ...s, start, days, stock, log, use: use ?? null, name, goal, kg, cm, okf, oky, meds: meds || {} };
+      const { start, days, stock, log, use, name, goal, kg, cm, okf, oky, meds, own } = v;
+      s = {
+        ...s,
+        start,
+        days,
+        stock,
+        log,
+        use: use ?? null,
+        name,
+        goal,
+        kg,
+        cm,
+        okf,
+        oky,
+        meds: meds || {},
+        own: own || {},
+      };
       // ย้อนกลับข้ามการ sync จะลบของที่อีกเครื่องจดไว้ จึงเริ่มประวัติใหม่
       hist = [];
       lastN = lastOk = null;
@@ -2443,7 +2482,7 @@ const OB = () => [
   },
   {
     q: fresh0() ? 'มีอาหารเสริมอะไรบ้าง' : 'มีของซื้อมาเพิ่มไหม',
-    b: `<div class="gl"><button data-k="snap" id="ob-snap"><b>ถ่ายรูปหรือสแกน</b><span>เราอ่านฉลากแล้วจดให้เอง รูปไม่ออกจากเครื่อง</span></button><button data-k="${fresh0() ? 'pick' : 'none'}" id="ob-pick"><b>${fresh0() ? 'เลือกเองจากรายการ' : 'ยังไม่มี'}</b><span>${fresh0() ? 'แตะตัวที่มี ไม่ต้องใช้กล้อง' : 'นับจากของที่จดไว้เดิม'}</span></button></div>`,
+    b: `<div class="gl"><button data-k="snap" id="ob-snap"><b>ถ่ายรูปหรือสแกน</b><span>เราอ่านฉลากแล้วจดให้เอง รูปไม่ออกจากเครื่อง</span></button><button data-k="${fresh0() ? 'pick' : 'none'}" id="ob-pick"><b>${fresh0() ? 'เลือกเองจากรายการ' : 'ยังไม่มี'}</b><span>${fresh0() ? 'แตะตัวที่มี หรือกรอกเอง ไม่ต้องใช้กล้อง' : 'นับจากของที่จดไว้เดิม'}</span></button></div>`,
     p: 'เราจะหักให้เองทุกครั้งที่กิน',
   },
 ];
@@ -2542,11 +2581,11 @@ $('obb').addEventListener('keydown', (e) => {
   }
 });
 // ถ่ายรูปหรือสแกนฉลาก แล้วจดให้เอง ทุกขั้นทำในเครื่องนี้
-let sc = { from: 'shelf', got: {}, note: '', busy: false },
+let sc = { from: 'shelf', got: {}, own: {}, note: '', busy: false },
   cam = null;
 const packOf = (i, g) => (i === 'p' && g.size ? Math.round(g.size / 20) : g.size || I[i].box || 0);
 function openScan(from) {
-  sc = { from, got: {}, note: '', busy: false };
+  sc = { from, got: {}, own: {}, note: '', busy: false };
   show('scan');
 }
 function scanView() {
@@ -2618,14 +2657,14 @@ $('scf').onchange = async (e) => {
     me.busy = false;
     say(
       n
-        ? `เจอ ${n} อย่าง ตรวจจำนวนแล้วกดจดได้เลย${bad ? ` อีก ${bad} รูปอ่านไม่ออก แตะเพิ่มเองด้านล่าง` : ''}`
+        ? `เจอ ${n} อย่าง ตรวจจำนวนแล้วกดจดได้เลย${bad ? ` อีก ${bad} รูปอ่านไม่ออก กรอกเองได้เลย` : ''}`
         : bad
-          ? 'ยังอ่านชื่อไม่ออก ลองถ่ายใกล้ ๆ ให้ชื่อตรงและสว่าง หรือแตะเพิ่มเองด้านล่าง'
+          ? 'ยังอ่านชื่อไม่ออก ลองถ่ายใกล้ ๆ ให้ชื่อตรงและสว่าง หรือกดกรอกเอง'
           : 'ตัวนี้อยู่ในรายการแล้ว ปรับจำนวนได้เลย',
     );
   } catch {
     me.busy = false;
-    if (sc === me) say('เปิดตัวอ่านฉลากไม่ได้ แตะเพิ่มเองด้านล่างได้เลย');
+    if (sc === me) say('เปิดตัวอ่านฉลากไม่ได้ กดกรอกเองได้เลย');
   }
 };
 function stopCam() {
@@ -2668,7 +2707,7 @@ $('scm').onclick = stopCam;
 const leave = () => {
   stopCam();
   const f = sc.from;
-  sc = { ...sc, got: {} };
+  sc = { ...sc, got: {}, own: {} };
   return f;
 };
 $('scx').onclick = () => {
@@ -2697,6 +2736,7 @@ function record(open) {
     first = fresh0();
   if (!ids.length) return;
   push();
+  s.own = { ...s.own, ...Object.fromEntries(Object.entries(sc.own).filter(([i]) => got[i])) };
   const had = (i) => !first && uses(i),
     before = Object.keys(I).filter(had);
   for (const i of ids) {
@@ -2723,6 +2763,112 @@ function record(open) {
 $('scok').onclick = () => record(false);
 $('sco').onclick = () => record(true);
 $('snap').onclick = () => openScan('shelf');
+// กรอกอาหารเสริมเอง เมื่อสแกนไม่ได้หรือไม่มีในรายการ
+let of = null;
+function openOwn(id = '') {
+  const o = s.own?.[id];
+  stopCam();
+  of = { id, w: o ? [...o.w] : ['m'], unit: o?.unit || 'เม็ด', sure: false };
+  $('ow-n').value = o?.n || '';
+  $('ow-u').value = o?.u || 1;
+  $('ow-b').value = o?.box || '';
+  show('own');
+  ownForm();
+}
+const readOwn = () => {
+  const box = $('ow-b').value.trim();
+  const o = Object.values(
+    cleanOwn({ x0: { n: $('ow-n').value, u: $('ow-u').value, unit: of.unit, w: of.w, box: box || 0 } }),
+  )[0];
+  return o && (!box || o.box) && !$('ow-b').validity.badInput ? o : null;
+};
+function ownCheck() {
+  const o = readOwn();
+  $('owok').disabled = !o;
+  $('owp').textContent = !$('ow-n').value.trim()
+    ? 'ใส่แค่ชื่อก็ได้ ที่เหลือเราเลือกไว้ให้แล้ว'
+    : !of.w.length
+      ? 'เลือกเวลากินอย่างน้อย 1 ช่วง'
+      : !o
+        ? 'จำนวนต้องเป็นเลขเต็มตั้งแต่ 1 ขึ้นไป'
+        : `กิน${o.w.map((k) => S[k].n).join(' ')} ครั้งละ ${o.u} ${o.unit}${o.box ? ` ${UNITS[o.unit]}หนึ่งอยู่ได้ราว ${Math.floor(o.box / (o.u * o.w.length))} วัน` : ' ไม่นับของเหลือ'}`;
+}
+function ownForm() {
+  const chip = (g, v, t, on) =>
+    `<button id="ow-${g}-${v}" data-g="${g}" data-v="${v}" aria-pressed="${on}">${t}</button>`;
+  $('owh').textContent = of.id ? 'แก้อาหารเสริม' : 'กรอกอาหารเสริมเอง';
+  $('ow-w').innerHTML = Object.entries(S)
+    .map(([k, q]) => chip('w', k, q.n, of.w.includes(k)))
+    .join('');
+  $('ow-t').innerHTML = Object.keys(UNITS)
+    .map((k) => chip('t', k, k, of.unit === k))
+    .join('');
+  for (const e of document.querySelectorAll('.owu')) e.textContent = of.unit;
+  $('owk').textContent = UNITS[of.unit];
+  $('owok').textContent = of.id ? 'บันทึก' : 'เพิ่มตัวนี้';
+  $('owd').hidden = !of.id;
+  $('owd').textContent = of.sure ? 'แตะอีกครั้งเพื่อเลิกกิน' : 'เลิกกินตัวนี้';
+  ownCheck();
+}
+// รายการเปลี่ยนแล้ว วันนี้ต้องนับตามรายการใหม่
+const useChanged = () => {
+  useOwn();
+  setUsed(s.use);
+  if (s.days[today]) s.days[today].c = CORE();
+};
+$('scn').onclick = () => openOwn();
+$('own').addEventListener('input', ownCheck);
+$('own').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && e.target.matches('input')) e.target.blur();
+});
+$('own').onclick = (e) => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  const { g, v } = b.dataset,
+    id = of.id;
+  if (b.id === 'owx') return show(id ? 'shelf' : 'scan');
+  if (b.id === 'owd') {
+    if (!of.sure) {
+      of.sure = true;
+      return ownForm();
+    }
+    push();
+    s.use = Object.keys(I).filter((i) => uses(i) && i !== id);
+    useChanged();
+    show('shelf');
+    return put(`เลิกกิน ${I[id].n} แล้ว ประวัติเดิมยังอยู่`);
+  }
+  if (b.id === 'owok') {
+    const o = readOwn();
+    if (!o) return;
+    if (id) {
+      push();
+      // เปลี่ยนจำนวนต่อครั้งแล้ว ของที่เหลือตอนนี้ต้องเท่าเดิม
+      const l = left(id),
+        about = s.stock[id]?.e;
+      s.own = { ...s.own, [id]: o };
+      useChanged();
+      if (l != null) setLeft(id, l, about);
+      else if (o.box) setLeft(id, o.box);
+      show('shelf');
+      return put(`บันทึก ${o.n} แล้ว`);
+    }
+    // ชื่อเดิมที่เคยกรอกไว้ ใช้ตัวเดิม ไม่สร้างซ้ำ
+    const old = Object.entries({ ...s.own, ...sc.own }).find(([, x]) => x.n.toLowerCase() === o.n.toLowerCase()),
+      to = old?.[0] || 'x' + Date.now().toString(36);
+    if (!old || !uses(to)) sc.own[to] = o;
+    sc.got[to] ??= { n: 1 };
+    sc.note = old && uses(to) ? `${o.n} มีอยู่แล้ว จะเติมของให้` : `เพิ่ม ${o.n} แล้ว กดจดด้านล่างได้เลย`;
+    show('scan');
+    $('scok').scrollIntoView({ block: 'end' });
+    return;
+  }
+  if (g === 'w') of.w = of.w.includes(v) ? of.w.filter((x) => x !== v) : [...of.w, v];
+  if (g === 't') of.unit = v;
+  of.sure = false;
+  ownForm();
+  $(b.id)?.focus({ preventScroll: true });
+};
 const NI = {
   me: '<svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="21" fill="#9fdcf6"/><path d="M8 38c2-9 8-13 16-13s14 4 16 13a21 21 0 0 1-32 0z" fill="#3d66c4"/><circle cx="24" cy="18" r="9" fill="#ffcdb8"/><path d="M14.500 18c-1-13 20-13 19 0-3-1-5-3-6-5-3 3-8 5-13 5z" fill="#4a3730"/></svg>',
   today: face(4),

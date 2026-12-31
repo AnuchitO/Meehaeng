@@ -1,14 +1,16 @@
 // ข้อมูลที่ sync และสำรองได้ พร้อมตรวจความถูกต้อง และรวมข้อมูลจากหลายเครื่อง
-import { I, S } from './catalog.js';
+import { I, S, cleanOwn, isOwn } from './catalog.js';
 
 const DAY = /^\d{4}-\d\d-\d\d$/;
-const FIELDS = ['start', 'days', 'stock', 'log', 'use', 'name', 'goal', 'kg', 'cm', 'okf', 'oky', 'meds'];
-const known = (k) => typeof k === 'string' && !!S[k[0]] && Object.hasOwn(I, k.slice(1));
+const FIELDS = ['start', 'days', 'stock', 'log', 'use', 'name', 'goal', 'kg', 'cm', 'okf', 'oky', 'meds', 'own'];
+// รายการในแอป หรือที่กรอกเองซึ่งมากับข้อมูลชุดเดียวกัน
+const item = (own) => (i) => (isOwn(i) ? Object.hasOwn(own, i) : Object.hasOwn(I, i));
 const dose = (k) => typeof k === 'string' && /^r[a-z0-9]{1,12}:[mnez]$/.test(k);
 const num = (v, lo, hi) => (Number.isFinite(+v) && +v >= lo && +v <= hi ? +v : undefined);
 const obj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 
-function cleanDay(d) {
+function cleanDay(d, has) {
+  const known = (k) => typeof k === 'string' && !!S[k[0]] && has(k.slice(1));
   const out = { t: {}, lift: !!d.lift, cof: num(d.cof, 0, 1e14) || 0 };
   for (const [k, v] of Object.entries(d.t)) if (known(k) && +v) out.t[k] = +v;
   if (Array.isArray(d.c) && d.c.every(known)) out.c = [...d.c];
@@ -50,21 +52,24 @@ function cleanMed(m) {
 export function clean(o) {
   if (!obj(o) || !obj(o.days) || !DAY.test(o.start)) return null;
   const out = { start: o.start, days: {}, stock: {}, log: [] };
+  const own = cleanOwn(obj(o.own) ? o.own : {}),
+    has = item(own);
+  if (Object.keys(own).length) out.own = own;
   for (const [k, d] of Object.entries(o.days)) {
     if (!DAY.test(k) || !obj(d) || !obj(d.t)) return null;
-    out.days[k] = cleanDay(d);
+    out.days[k] = cleanDay(d, has);
   }
   for (const [i, q] of Object.entries(o.stock || {})) {
-    if (!Object.hasOwn(I, i) || !obj(q)) continue;
+    if (!has(i) || !obj(q)) continue;
     out.stock[i] = { n: +q.n || 0, at: +q.at || 0, d: DAY.test(q.d) ? q.d : '', e: !!q.e };
   }
   for (const x of Array.isArray(o.log) ? o.log : []) {
     if (!obj(x) || !obj(x.q) || !DAY.test(x.d)) continue;
     const q = {};
-    for (const [i, n] of Object.entries(x.q)) if (Object.hasOwn(I, i)) q[i] = +n || 0;
+    for (const [i, n] of Object.entries(x.q)) if (has(i)) q[i] = +n || 0;
     out.log.push(x.auto ? { d: x.d, q, auto: 1 } : { d: x.d, q });
   }
-  if (Array.isArray(o.use)) out.use = o.use.filter((i) => Object.hasOwn(I, i));
+  if (Array.isArray(o.use)) out.use = o.use.filter((i) => typeof i === 'string' && has(i));
   if (typeof o.name === 'string' && o.name) out.name = o.name.slice(0, 20);
   if (o.goal === 'keep' || o.goal === 'grow') out.goal = o.goal;
   if (num(o.kg, 30, 200)) out.kg = +o.kg;
@@ -144,7 +149,7 @@ const mergeLog = (b = [], l, r, join) => {
 };
 
 const mergeUse = (b, l, r) =>
-  Object.keys(I).filter((i) => {
+  [...new Set([...b, ...l, ...r])].filter((i) => {
     const [x, y, z] = [b, l, r].map((a) => a.includes(i));
     return y === z ? y : y === x ? z : y;
   });
@@ -165,6 +170,8 @@ export function merge(base, local, remote) {
     if (v !== undefined) out[k] = v;
   }
   if (local.meds || remote.meds) out.meds = each(b.meds, local.meds, remote.meds, side);
+  // ของที่กรอกเองไม่เคยถูกลบ แค่เลิกใช้ เพื่อให้ประวัติเดิมยังมีชื่อ
+  if (local.own || remote.own) out.own = { ...local.own, ...remote.own, ...each(b.own, local.own, remote.own, side) };
   const u = three(b.use, local.use, remote.use, (l, r) =>
     join || !l || !r || !b.use ? side(l, r) : mergeUse(b.use, l, r),
   );
