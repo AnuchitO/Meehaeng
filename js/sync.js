@@ -1,0 +1,137 @@
+// sync ข้อมูลที่เข้ารหัสแล้วผ่าน backend ของแอป โดยไม่มีบัญชีผู้ใช้
+import { newCode, openKeys, seal, unseal } from './crypto.js';
+import { clean, merge, same } from './state.js';
+
+// memory: { load(), store(v) } เก็บรหัสและสำเนาที่ sync ล่าสุดไว้ในเครื่อง
+// app: { get(), set(state) } อ่านและแทนที่ข้อมูลของแอป
+export function createSync({ url }, memory, app, onStatus = () => {}, http = (...a) => fetch(...a)) {
+  let m = memory.load();
+  let keys = null;
+  let running = null;
+  let again = false;
+
+  const keep = (v) => memory.store((m = v));
+
+  // คืน null เมื่ออีกเครื่องเขียนไปก่อนแล้ว
+  async function call(method, body) {
+    const res = await http(url, {
+      method,
+      cache: 'no-store',
+      headers: { 'x-vault-token': keys.token, 'content-type': 'application/json' },
+      body: body && JSON.stringify(body),
+    });
+    if (res.status === 409) return null;
+    if (!res.ok) throw new Error(`server ${res.status}`);
+    const out = await res.json();
+    if (!Number.isInteger(out?.version)) throw new Error('bad reply');
+    return out;
+  }
+  const read = async () => {
+    const row = await call('GET');
+    return row.version ? row : null;
+  };
+
+  async function round() {
+    const row = await read();
+    if (!row) {
+      if (m.ver) return 'gone';
+      const mine = app.get();
+      if (!(await call('PUT', { version: 1, data: await seal(keys.key, mine) }))) return 'retry';
+      keep({ ...m, base: mine, ver: 1 });
+      return 'ok';
+    }
+    let remote = m.base;
+    if (row.version !== m.ver) {
+      try {
+        remote = clean(await unseal(keys.key, row.data));
+      } catch {
+        remote = null;
+      }
+      if (!remote) return 'unreadable';
+      // คำตอบรอบก่อนหายกลางทาง แต่เซิร์ฟเวอร์รับข้อมูลของเราไปแล้ว
+      if (m.pend && m.pend.ver === row.version && same(m.pend.state, remote)) m.base = remote;
+      // ตั้งแต่ตรงนี้ถึง keep ไม่มี await การแตะของผู้ใช้จึงไม่ตกหล่น
+      const local = app.get();
+      const next = merge(m.base, local, remote);
+      // ส่งสำเนาให้แอป ไม่อย่างนั้นการแก้ข้อมูลจะไปแก้ base ด้วย แล้วจะไม่รู้ว่ามีอะไรเปลี่ยน
+      if (!same(next, local)) app.set(structuredClone(next));
+      keep({ code: m.code, base: remote, ver: row.version, at: m.at });
+    }
+    const mine = app.get();
+    if (same(mine, remote)) return 'ok';
+    const ver = row.version + 1;
+    const data = await seal(keys.key, mine);
+    keep({ ...m, pend: { ver, state: mine } });
+    if (!(await call('PUT', { version: ver, data }))) return 'retry';
+    keep({ code: m.code, base: mine, ver, at: m.at });
+    return 'ok';
+  }
+
+  async function run() {
+    onStatus('busy');
+    const code = m.code;
+    try {
+      keys ??= await openKeys(code);
+      let r = 'retry';
+      for (let i = 0; i < 5 && r === 'retry'; i++) r = await round();
+      if (m?.code !== code) return;
+      if (r === 'ok') keep({ ...m, at: Date.now() });
+      if (r === 'gone') api.forget();
+      onStatus(r === 'retry' ? 'error' : r);
+    } catch {
+      if (m?.code === code) onStatus(navigator.onLine === false ? 'offline' : 'error');
+    }
+  }
+
+  const api = {
+    get on() {
+      return !!m?.code;
+    },
+    get code() {
+      return m?.code;
+    },
+    get at() {
+      return m?.at;
+    },
+    now() {
+      if (!m?.code) return Promise.resolve();
+      if (running) {
+        again = true;
+        return running;
+      }
+      running = run().finally(() => {
+        running = null;
+        if (again) {
+          again = false;
+          return api.now();
+        }
+      });
+      return running;
+    },
+    async create() {
+      keys = null;
+      keep({ code: await newCode(), base: null, ver: 0 });
+      return api.now();
+    },
+    // ตรวจว่ารหัสมีข้อมูลจริงก่อน แล้วจึงรวมกับข้อมูลในเครื่องนี้
+    async join(code) {
+      keys = await openKeys(code);
+      const row = await read();
+      if (!row) return false;
+      keep({ code, base: null, ver: 0 });
+      await api.now();
+      return true;
+    },
+    forget() {
+      keys = null;
+      keep(null);
+    },
+    async erase() {
+      if (running) await running;
+      keys ??= await openKeys(m.code);
+      await call('DELETE');
+      api.forget();
+    },
+  };
+  return api;
+}

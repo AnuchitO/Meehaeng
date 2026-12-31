@@ -6,9 +6,13 @@ const SHELL = [
   'css/app.css',
   'js/app.js',
   'js/catalog.js',
+  'js/config.js',
+  'js/crypto.js',
   'js/label.js',
   'js/parse.js',
   'js/scan.js',
+  'js/state.js',
+  'js/sync.js',
   'manifest.webmanifest',
 ];
 
@@ -39,7 +43,7 @@ const save = async (req, res) => {
 
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
-  if (e.request.method !== 'GET' || url.origin !== location.origin) return;
+  if (e.request.method !== 'GET' || url.origin !== location.origin || url.pathname.startsWith('/api/')) return;
   const fixed = /\/(vendor|fonts|icons)\//.test(url.pathname);
   e.respondWith(
     (async () => {

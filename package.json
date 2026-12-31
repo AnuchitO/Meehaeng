@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "A playful supplement and meal tracker in Thai. Your data stays in your own browser.",
+  "description": "A playful supplement and meal tracker in Thai. Your data stays in your browser, with optional end-to-end encrypted sync.",
   "license": "MIT",
   "scripts": {
     "start": "node scripts/serve.js",

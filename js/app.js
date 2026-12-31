@@ -1,5 +1,9 @@
 import { I, S, CORE, LEGACY, coreOf, goalOf, isFull, setUsed, slotAt, stage, total, uses } from './catalog.js';
+import { SYNC } from './config.js';
+import { pretty, readCode } from './crypto.js';
 import { parse } from './parse.js';
+import { clean, pick as shared } from './state.js';
+import { createSync } from './sync.js';
 import { readLabel } from './label.js';
 import { canScanLive, frame, imageOf, loadReader, PASSES, readWords } from './scan.js';
 
@@ -32,6 +36,7 @@ const save = () => {
   try {
     localStorage.setItem('imm1', JSON.stringify(s));
   } catch {}
+  syncSoon();
 };
 let cur = slotAt(),
   today = key(),
@@ -1595,37 +1600,13 @@ $('br').onclick = () => {
   try {
     o = JSON.parse($('bt').value);
   } catch {}
-  if (
-    !o ||
-    typeof o.days !== 'object' ||
-    !o.days ||
-    !/^\d{4}-\d\d-\d\d$/.test(o.start) ||
-    !Object.entries(o.days).every(([k, d]) => /^\d{4}-\d\d-\d\d$/.test(k) && d && typeof d.t === 'object' && d.t)
-  ) {
+  const c = clean(o);
+  if (!c) {
     $('bm').textContent = 'ข้อมูลไม่ครบ ลองคัดลอกใหม่';
     return;
   }
-  if (typeof o.name === 'string') s.name = o.name.slice(0, 20);
-  if (o.goal === 'grow' || o.goal === 'keep') s.goal = o.goal;
-  if (+o.kg >= 30 && +o.kg <= 200) s.kg = +o.kg;
-  if (+o.cm >= 120 && +o.cm <= 220) s.cm = +o.cm;
-  const st = {};
-  for (const [i, q] of Object.entries(o.stock || {}))
-    if (I[i] && q) st[i] = { n: +q.n || 0, at: +q.at || 0, d: String(q.d || ''), e: !!q.e };
   push();
-  const ids = (a) => (Array.isArray(a) ? a.filter((i) => I[i]) : null);
-  for (const d of Object.values(o.days))
-    if (!Array.isArray(d.c) || !d.c.every((k) => S[k[0]] && I[k.slice(1)])) delete d.c;
-  s = {
-    ...s,
-    start: o.start,
-    days: o.days,
-    use: ids(o.use),
-    stock: st,
-    log: Array.isArray(o.log) ? o.log.filter((x) => x && x.q && /^\d{4}-\d\d-\d\d$/.test(x.d)) : [],
-    okf: 1,
-    oky: String(o.oky || ''),
-  };
+  s = { ...s, use: null, ...c, okf: 1 };
   $('bt').value = '';
   $('bm').textContent = '';
   seq = [];
@@ -1741,6 +1722,165 @@ const pro = () => {
   const k = s.kg || 60;
   return `${Math.round(k * PL())}–${Math.round(k * 2)} กรัม`;
 };
+// sync ระหว่างเครื่อง เปิดเมื่อผู้ใช้เลือกเอง
+const SKEY = 'imm1-sync';
+let syOpen = '',
+  syState = '',
+  syTimer = 0;
+const sync = createSync(
+  SYNC || {},
+  {
+    load: () => {
+      try {
+        return JSON.parse(localStorage.getItem(SKEY));
+      } catch {
+        return null;
+      }
+    },
+    store: (v) => {
+      try {
+        if (v) localStorage.setItem(SKEY, JSON.stringify(v));
+        else localStorage.removeItem(SKEY);
+      } catch {}
+    },
+  },
+  {
+    get: () => shared(s),
+    set: (v) => {
+      const { start, days, stock, log, use, name, goal, kg, cm, okf, oky } = v;
+      s = { ...s, start, days, stock, log, use: use ?? null, name, goal, kg, cm, okf, oky };
+      // ย้อนกลับข้ามการ sync จะลบของที่อีกเครื่องจดไว้ จึงเริ่มประวัติใหม่
+      hist = [];
+      lastN = lastOk = null;
+      try {
+        localStorage.setItem('imm1', JSON.stringify(s));
+      } catch {}
+      render();
+    },
+  },
+  (x) => {
+    syState = x;
+    if (page === 'me') syncView();
+  },
+);
+// save() ถูกเรียกก่อนส่วนนี้ได้ จึงประกาศเป็น function
+function syncSoon() {
+  if (!SYNC || !sync.on) return;
+  clearTimeout(syTimer);
+  syTimer = setTimeout(() => sync.now(), 1500);
+}
+const btn = (k, t, go = '') => `<button class="${go || 'pill'}" id="sy-${k}" data-sy="${k}">${t}</button>`;
+function syncView() {
+  if (!SYNC) return;
+  const on = sync.on,
+    joining = !on && syOpen === 'join',
+    when = sync.at ? new Date(sync.at).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' }) : '';
+  $('sys').textContent = on
+    ? {
+        busy: 'กำลัง sync',
+        offline: 'ออฟไลน์อยู่ จะ sync ให้เมื่อกลับมาต่อเน็ต',
+        error: 'ยัง sync ไม่ได้ ข้อมูลในเครื่องยังอยู่ครบ จะลองใหม่ให้เอง',
+        unreadable: 'อ่านข้อมูลใน sync ไม่ได้ อาจมาจากแอปรุ่นใหม่กว่า ลองรีเฟรชหน้า',
+      }[syState] || (when ? `ข้อมูลตรงกันแล้ว เมื่อ ${when}` : 'เปิด sync แล้ว')
+    : syState === 'gone'
+      ? 'ข้อมูล sync ถูกลบจากอีกเครื่องแล้ว จึงหยุด sync ข้อมูลในเครื่องนี้ยังอยู่'
+      : 'ให้ iPhone กับ Mac เห็นข้อมูลเดียวกัน ไม่ต้องสมัคร ข้อมูลถูกเข้ารหัสในเครื่องก่อนส่ง เราเปิดอ่านไม่ได้';
+  $('syq').hidden = !(on && syOpen === 'share');
+  $('syj').hidden = !joining;
+  const focus = document.activeElement?.id;
+  $('syb').innerHTML = on
+    ? syOpen === 'erase'
+      ? '<p>ลบข้อมูล sync บนเซิร์ฟเวอร์และหยุด sync ทุกเครื่อง ข้อมูลในแต่ละเครื่องยังอยู่</p>' +
+        btn('erase2', 'ลบเลย', 'pill bad') +
+        btn('back', 'ไม่ลบ')
+      : syOpen === 'share'
+        ? btn('copy', 'คัดลอกรหัส') + btn('back', 'ซ่อนรหัส')
+        : btn('share', 'เชื่อมอีกเครื่อง') + btn('stop', 'หยุด sync เครื่องนี้') + btn('erase', 'ลบข้อมูลบนเซิร์ฟเวอร์')
+    : joining
+      ? btn('join2', 'เชื่อมเครื่องนี้') + btn('back', 'ยกเลิก')
+      : btn('create', 'เปิด sync') + btn('join', 'ใส่รหัสจากเครื่องอื่น');
+  if (focus?.startsWith('sy-')) $(focus)?.focus({ preventScroll: true });
+}
+async function syncDo(k) {
+  const say = (t) => ($('sye').textContent = t);
+  if (k === 'back') syOpen = '';
+  if (k === 'join' || k === 'erase') syOpen = k;
+  if (k === 'create') await sync.create();
+  if (k === 'stop') {
+    // รหัสอาจอยู่ที่เครื่องนี้เครื่องเดียว จึงให้เห็นรหัสก่อนหยุด
+    if (syOpen !== 'stop') {
+      syOpen = 'stop';
+      snackNow('หยุดแล้วต้องใช้รหัสเพื่อเชื่อมใหม่ คัดลอกรหัสไว้ก่อน แล้วกดหยุดอีกครั้ง');
+      return;
+    }
+    sync.forget();
+    syOpen = syState = '';
+  }
+  if (k === 'erase2') {
+    try {
+      await sync.erase();
+      syOpen = syState = '';
+      snackNow('ลบข้อมูลบนเซิร์ฟเวอร์แล้ว');
+    } catch {
+      snackNow('ลบไม่สำเร็จ ตรวจอินเทอร์เน็ตแล้วลองใหม่');
+    }
+  }
+  if (k === 'copy') {
+    try {
+      await navigator.clipboard.writeText(pretty(sync.code));
+      snackNow('คัดลอกรหัสแล้ว');
+    } catch {
+      snackNow('คัดลอกไม่ได้ จดรหัสจากหน้าจอแทน');
+    }
+  }
+  if (k === 'share') {
+    syOpen = k;
+    $('syc').textContent = pretty(sync.code);
+    $('syqr').innerHTML = '';
+    try {
+      const { default: qrcode } = await import('../vendor/qrcode/qrcode.js');
+      const q = qrcode(0, 'M');
+      q.addData(`${location.origin}${location.pathname}#sync=${sync.code}`);
+      q.make();
+      if (sync.on)
+        $('syqr').innerHTML = q.createSvgTag({ cellSize: 4, margin: 16, scalable: true, alt: 'QR สำหรับเชื่อมอีกเครื่อง' });
+    } catch {}
+  }
+  if (k === 'join2') {
+    const code = await readCode($('syi').value);
+    if (!code) return say('รหัสไม่ถูกต้อง ลองตรวจอีกครั้ง');
+    say('กำลังเชื่อม');
+    try {
+      if (!(await sync.join(code))) return say('ไม่พบข้อมูลของรหัสนี้ อาจถูกลบไปแล้ว');
+      $('syi').value = '';
+      say('');
+      syOpen = '';
+      s.ob = 1;
+      save();
+      snackNow('เชื่อมแล้ว ข้อมูลสองเครื่องรวมกันแล้ว');
+    } catch {
+      return say('เชื่อมไม่ได้ ตรวจอินเทอร์เน็ตแล้วลองใหม่');
+    }
+  }
+  if (page === 'me') me();
+}
+const snackNow = (t) => {
+  toast = t;
+  snack();
+  $('tu').hidden = true;
+};
+const openJoin = (code = '') => {
+  show('me');
+  syOpen = 'join';
+  $('syi').value = code ? pretty(code) : '';
+  $('sye').textContent = code ? 'ถ้าคุณเป็นคนเปิดรหัสนี้จากเครื่องของคุณเอง กดเชื่อมเครื่องนี้ ถ้าไม่ใช่ ให้กดยกเลิก' : '';
+  syncView();
+  free = true;
+  $('sy').scrollIntoView({ block: 'center' });
+};
+$('syi').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') syncDo('join2');
+});
 // ช่องข้อมูลใช้ร่วมกันทั้งหน้าต้อนรับและหน้าฉัน
 const fillin = () => {
   for (const e of document.querySelectorAll('[data-in]'))
@@ -1797,6 +1937,7 @@ function me() {
   $('mr2').innerHTML =
     `<div class="rs"><span>โปรตีนต่อวัน</span><b>${pro()}</b></div><div class="rs"><span>ข้าวต่อมื้อหลัก</span><b>${q[0] === q[1] ? q[0] + ' ทัพพี' : `เช้า ${q[0]} เย็น ${q[1]} ทัพพี`}</b></div><div class="rs"><span>BMI</span><b>${b.toFixed(1)} ${b < 18.5 ? 'ต่ำกว่าเกณฑ์' : b < 23 ? 'ปกติ' : 'สูงกว่าเกณฑ์เอเชีย'}</b></div>`;
   fillin();
+  syncView();
 }
 $('me').addEventListener('change', typed);
 $('ob').addEventListener('change', typed);
@@ -1811,7 +1952,8 @@ $('me').onclick = (e) => {
     s.goal = b.dataset.g;
     save();
     me();
-  } else if (b.id === 'again') start();
+  } else if (b.dataset.sy) syncDo(b.dataset.sy);
+  else if (b.id === 'again') start();
 };
 // หน้าต้อนรับ
 const BODY = `<div class="sr"><span>น้ำหนัก</span><span class="st"><button id="ob-kg-m" data-b="kg" data-v="-1" aria-label="ลดน้ำหนัก">−</button><label><input id="ob-kg" data-in="kg" type="number" inputmode="decimal" enterkeyhint="done" min="30" max="200" aria-label="น้ำหนัก"> กก.</label><button id="ob-kg-a" data-b="kg" data-v="1" aria-label="เพิ่มน้ำหนัก">+</button></span></div><div class="sr"><span>ส่วนสูง</span><span class="st"><button id="ob-cm-m" data-b="cm" data-v="-1" aria-label="ลดส่วนสูง">−</button><label><input id="ob-cm" data-in="cm" type="number" inputmode="numeric" enterkeyhint="done" min="120" max="220" aria-label="ส่วนสูง"> ซม.</label><button id="ob-cm-a" data-b="cm" data-v="1" aria-label="เพิ่มส่วนสูง">+</button></span></div>`,
@@ -1824,6 +1966,7 @@ const OB = () => [
   {
     q: 'สวัสดี เราชื่อน้องอิ่ม',
     p: '<span class="wm">Meehaeng<small>มีแฮง</small></span>กินอาหารเสริม 1 อย่าง ต้นไม้บนหัวเราโต 1 ขั้น<br>กินครบทั้งวัน ดอกไม้บาน',
+    b: SYNC && !sync.on ? '<button class="pill" data-k="join" id="ob-join">เคยใช้แล้ว ใส่รหัสจากเครื่องอื่น</button>' : '',
     g: grown ? 'ไปต่อ' : 'ลองป้อนเราดู',
   },
   {
@@ -1920,6 +2063,9 @@ $('obb').onclick = (e) => {
     setTimeout(() => {
       if (page === 'ob' && on === 3) next();
     }, 260);
+  } else if (b.dataset.k === 'join') {
+    clearInterval(gt);
+    openJoin();
   } else if (b.dataset.k) {
     b.dataset.k === 'none' ? finish() : openScan('ob');
   }
@@ -2240,5 +2386,21 @@ vv?.addEventListener('resize', () => setTimeout(lift, 30));
 save();
 render();
 if (!s.ob) start();
+// ลิงก์จาก QR: เอารหัสออกจากแถบที่อยู่ทันที และให้ผู้ใช้ยืนยันก่อนเชื่อมเสมอ
+const fromLink = async () => {
+  if (!SYNC || !location.hash.startsWith('#sync=')) return;
+  const code = await readCode(location.hash);
+  history.replaceState(null, '', location.pathname + location.search);
+  if (code && !sync.on) openJoin(code);
+  else if (code) snackNow('เครื่องนี้เปิด sync อยู่แล้ว ถ้าจะใช้รหัสใหม่ ให้หยุด sync ก่อน');
+};
+fromLink();
+addEventListener('hashchange', fromLink);
+if (!SYNC) $('sy').hidden = $('sy').previousElementSibling.hidden = true;
+const syncTick = () => !document.hidden && sync.on && sync.now();
+syncTick();
+setInterval(syncTick, 6e4);
+document.addEventListener('visibilitychange', syncTick);
+addEventListener('online', syncTick);
 
 if ('serviceWorker' in navigator && window.isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});

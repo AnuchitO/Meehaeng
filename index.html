@@ -233,6 +233,29 @@
         </div>
         <h3>น้องอิ่มคิดให้จากข้อมูลนี้</h3>
         <div class="bx" id="mr2"></div>
+        <h3>ใช้หลายเครื่อง</h3>
+        <div class="bx" id="sy">
+          <p id="sys" role="status"></p>
+          <div id="syq" hidden>
+            <div id="syqr"></div>
+            <p>สแกนด้วยกล้องของอีกเครื่อง หรือวางรหัสนี้ในหน้า "ฉัน" ของเครื่องนั้น ถ้าใช้แอปจากหน้าจอโฮมของ iPhone ให้วางรหัส</p>
+            <p id="syc"></p>
+            <p>ใครมีรหัสนี้จะเห็นข้อมูลทั้งหมด เก็บไว้เป็นความลับ และจดไว้ในที่ปลอดภัย ถ้าทุกเครื่องหายไปพร้อมรหัส จะกู้ข้อมูลไม่ได้</p>
+          </div>
+          <div id="syj" hidden>
+            <label for="syi">รหัส sync จากเครื่องอื่น</label>
+            <input
+              id="syi"
+              autocomplete="off"
+              autocapitalize="characters"
+              spellcheck="false"
+              enterkeyhint="go"
+              placeholder="XXXX-XXXX-XXXX"
+            />
+            <p id="sye" role="status"></p>
+          </div>
+          <div id="syb"></div>
+        </div>
         <h3>ข้อมูลในแอป</h3>
         <details class="bk">
           <summary>สำรองหรือย้ายข้อมูล</summary>
@@ -244,8 +267,8 @@
         <p style="margin-top: 8px"><button class="pill" id="again">ดูหน้าต้อนรับอีกครั้ง</button></p>
         <p class="wm" style="font-size: 24px; margin: 28px 0 8px">Meehaeng<small>อยู่ดีมีแฮง</small></p>
         <p class="dim">
-          ข้อมูลและรูปถ่ายอยู่ในเครื่องนี้เท่านั้น แอปไม่ส่งออกไปไหน ถ้าล้างข้อมูลเบราว์เซอร์จะหายไปด้วย จึงควรสำรองไว้<br />คีย์ลัด Mac: 1 2 3
-          เปลี่ยนช่วง, G กินครบ, N พิมพ์โน้ต, Z ย้อนกลับ
+          ข้อมูลอยู่ในเครื่องนี้ ถ้าเปิด sync จะเข้ารหัสในเครื่องก่อนส่ง เราเปิดอ่านไม่ได้ ส่วนรูปถ่ายไม่ถูกส่งออกไปไหน
+          ถ้าล้างข้อมูลเบราว์เซอร์จะหายไปด้วย จึงควรสำรองไว้<br />คีย์ลัด Mac: 1 2 3 เปลี่ยนช่วง, G กินครบ, N พิมพ์โน้ต, Z ย้อนกลับ
         </p>
       </div>
     </section>

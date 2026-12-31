@@ -1,6 +1,6 @@
 # Meehaeng
 
-Meehaeng (มีแฮง): a playful supplement and meal tracker in Thai. Log your day in a few taps and grow a tree. Private by design: no account, no tracking, and your data stays in your own browser.
+Meehaeng (มีแฮง): a playful supplement and meal tracker in Thai. Log your day in a few taps and grow a tree. Private by design: no account, no tracking. Your data stays in your browser, and optional sync is end-to-end encrypted.
 
 > อยู่ดีมีแฮง
 
@@ -10,6 +10,7 @@ Meehaeng (มีแฮง): a playful supplement and meal tracker in Thai. Log y
 - **ต้นไม้โตตามที่กิน:** ครบทั้งวันดอกไม้บาน และดูย้อนหลังได้ในสวน
 - **ถ่ายรูปหรือสแกนฉลาก:** แอปอ่านว่ามีอะไรบ้างแล้วจดจำนวนให้
 - **นับของเหลือให้เอง:** บอกว่าจะหมดวันไหน และรอบหน้าควรสั่งอะไร
+- **ใช้หลายเครื่อง:** เปิด sync เองได้ ไม่ต้องสมัคร ข้อมูลเข้ารหัสในเครื่องก่อนส่ง
 - **สารอาหารและมื้ออาหาร:** ดูออกจากสีว่ายังน้อย พอดี หรือควรระวัง
 
 ## เริ่มใช้งาน
@@ -21,7 +22,17 @@ npm start   # เปิด http://localhost:4173
 npm test
 ```
 
-ทั้งหมดเป็นไฟล์ static นำไปวางบนโฮสต์แบบ static ที่ไหนก็ได้ การสแกนสดด้วยกล้องและการใช้งานออฟไลน์ต้องเปิดผ่าน HTTPS หรือ localhost
+## Deploy
+
+หน้าเว็บและ backend อยู่ในโปรเจกต์เดียวบน Vercel: เบราว์เซอร์ → `/api/vault` → Supabase
+
+```sh
+vercel --prod
+```
+
+ถ้าใช้ Supabase ของตัวเอง ให้รัน SQL ใน `supabase/migrations` แล้วตั้ง `SUPABASE_URL` กับ `SUPABASE_PUBLISHABLE_KEY` ใน Vercel
+
+การสแกนสดด้วยกล้องและการใช้งานออฟไลน์ต้องเปิดผ่าน HTTPS หรือ localhost
 
 ## โครงสร้าง
 
@@ -31,16 +42,24 @@ npm test
 | `js/label.js` | จับคู่ตัวอักษรบนฉลากกับรายการ |
 | `js/scan.js` | อ่านตัวอักษรจากรูปในเครื่อง |
 | `js/parse.js` | เข้าใจข้อความที่พิมพ์ เช่น "กินครบแล้ว ข้ามโปรตีน" |
+| `js/state.js` | ตรวจข้อมูล และรวมข้อมูลจากหลายเครื่อง |
+| `js/crypto.js` | รหัส sync และการเข้ารหัส |
+| `js/sync.js` | รับส่งข้อมูลที่เข้ารหัสแล้ว |
+| `js/config.js` | ที่อยู่ backend ตั้ง `SYNC = null` เพื่อปิด sync |
+| `api/vault.js` | backend บน Vercel ที่คุยกับ Supabase |
+| `supabase/migrations` | ตารางและสิทธิ์ในฐานข้อมูล |
 | `js/app.js` | หน้าจอและการบันทึกข้อมูล |
 | `sw.js` | ใช้งานออฟไลน์ |
 
 ## ความเป็นส่วนตัว
 
-- ไม่มีบัญชีผู้ใช้ ไม่มีตัวติดตาม และแอปไม่ส่งข้อมูลที่คุณจดไปที่ไหน
+- ไม่มีบัญชีผู้ใช้และไม่มีตัวติดตาม
 - ทุกอย่างที่จด รวมถึงชื่อ น้ำหนัก และส่วนสูง อยู่ในเบราว์เซอร์ของคุณ (localStorage)
 - รูปฉลากถูกอ่านในเครื่องด้วย Tesseract แล้วทิ้งไป ไม่มีการอัปโหลดหรือเก็บรูป
-- คุณจัดการข้อมูลเอง คัดลอกเพื่อสำรองหรือย้ายเครื่องได้ในหน้า "ฉัน"
-- ถ้าล้างข้อมูลเบราว์เซอร์โดยไม่ได้สำรองไว้ จะกู้คืนไม่ได้
+- **sync ปิดไว้ตั้งแต่แรก** ถ้าเปิด ข้อมูลจะถูกเข้ารหัสด้วย AES-256-GCM ในเครื่องก่อนส่ง กุญแจมาจากรหัส sync ที่ไม่เคยส่งไปเซิร์ฟเวอร์
+- เมื่อเปิด sync เซิร์ฟเวอร์เห็นข้อความที่เข้ารหัส ขนาดโดยประมาณ เวลาที่ sync และ IP ตามปกติของการเชื่อมต่อ แต่ไม่เห็นสิ่งที่จด
+- ลบข้อมูลบนเซิร์ฟเวอร์ได้เองในหน้า "ฉัน"
+- ถ้าล้างข้อมูลเบราว์เซอร์โดยไม่มีข้อมูลสำรองหรือรหัส sync จะกู้คืนไม่ได้ และเราก็กู้ให้ไม่ได้
 
 ## ข้อควรรู้
 
@@ -50,4 +69,4 @@ npm test
 
 ## License
 
-โค้ดใช้ [MIT](LICENSE) ส่วน `vendor/tesseract` ใช้ Apache-2.0 และฟอนต์ใน `fonts` ใช้ SIL OFL 1.1
+โค้ดใช้ [MIT](LICENSE) ส่วน `vendor/tesseract` ใช้ Apache-2.0, `vendor/qrcode` ใช้ MIT (Kazuhiko Arase) และฟอนต์ใน `fonts` ใช้ SIL OFL 1.1

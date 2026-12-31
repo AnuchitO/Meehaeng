@@ -2107,3 +2107,74 @@ body.ob #nav {
     'Noto Sans Thai',
     sans-serif;
 }
+
+#sy {
+  padding: 14px 16px;
+}
+#sy p {
+  font-size: 16px;
+}
+#syq p,
+#syj p {
+  margin-top: 10px;
+}
+#syqr svg {
+  display: block;
+  width: min(240px, 100%);
+  height: auto;
+  margin: 12px auto 0;
+  border-radius: 12px;
+}
+#syqr:empty {
+  display: none;
+}
+#sy #syc {
+  font:
+    500 19px/1.6 ui-monospace,
+    Menlo,
+    monospace;
+  text-align: center;
+  background: #eef2f5;
+  border-radius: 14px;
+  padding: 10px;
+  overflow-wrap: anywhere;
+  user-select: all;
+  -webkit-user-select: all;
+}
+#syj {
+  margin-top: 12px;
+}
+#syi {
+  width: 100%;
+  height: 52px;
+  border: 2px solid var(--ink);
+  border-radius: 16px;
+  padding: 0 14px;
+  margin-top: 6px;
+  background: #fff;
+  font:
+    500 16px ui-monospace,
+    Menlo,
+    monospace;
+  text-transform: uppercase;
+}
+#syb {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+}
+#syb p {
+  flex-basis: 100%;
+}
+#me #syb .pill {
+  background: #a5e3d3;
+}
+#me #syb .bad {
+  background: #ffd0c4;
+}
+#ob-join {
+  display: block;
+  margin: 0 auto;
+  background: #ffffff90;
+}
