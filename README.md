@@ -26,6 +26,8 @@ npm test
 
 ## Deploy
 
+ก่อน deploy รอบใหม่ ให้เพิ่มเลข `version` ใน `package.json` ส่วนวันเวลาที่ deploy และรหัส commit ใส่ให้เอง ดูได้ท้ายหน้า "ฉัน"
+
 หน้าเว็บและ backend อยู่ในโปรเจกต์เดียวบน Vercel: เบราว์เซอร์ → `/api/vault` → Supabase
 
 ```sh

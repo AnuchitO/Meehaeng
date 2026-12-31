@@ -20,6 +20,7 @@ import { pretty, readCode } from './crypto.js';
 import { parse } from './parse.js';
 import { clean, pick as shared } from './state.js';
 import { createSync } from './sync.js';
+import { APP } from './version.js';
 import { readLabel } from './label.js';
 import { canScanLive, frame, imageOf, loadReader, PASSES, readWords } from './scan.js';
 
@@ -1429,52 +1430,123 @@ function tap(i) {
   take(cur, i);
   go();
 }
+// จดจากประโยค คืน { ok, text } โดย ok = false แปลว่ายังไม่ได้จดอะไร
 function note(raw) {
-  const r = parse(raw);
-  if (!r.yes.length && !r.no.length && !r.all && !r.cof && r.lift === null)
-    return (go('ยังไม่เข้าใจ ลองบอกว่า “กินครบแล้ว” หรือชื่อตัวที่กิน'), false);
+  const r = parse(
+      raw,
+      Object.entries(s.meds || {}).map(([id, m]) => ({ id, n: m.n })),
+    ),
+    fail = (text) => ({ ok: false, text });
+  if (r.undo) {
+    if (!hist.length) return fail('ยังไม่มีอะไรให้ย้อนกลับ');
+    undo();
+    return { ok: true, text: 'ย้อนกลับให้แล้ว' };
+  }
+  if (r.ask) return fail('จดให้เฉพาะสิ่งที่กินแล้วนะ กินแล้วค่อยบอกอีกที');
+  const some = r.yes.length || r.no.length || r.all;
+  if (r.yesterday) {
+    if (!r.all) return fail('เรื่องของเมื่อวาน แก้ได้ที่หน้าสวน แตะวันนั้นแล้วเลือกได้เลย');
+    if (key(ago(1)) < s.start) return fail(`เมื่อวานอยู่ก่อนวันเริ่ม (${th(new Date(s.start + 'T12:00'))})`);
+    push();
+    const d = editN(1);
+    coreOf(d).forEach((c) => (d.t[c] ??= 1));
+    return { ok: true, text: 'เติมอาหารเสริมของเมื่อวานครบแล้ว' };
+  }
+  const tab = r.slot || cur,
+    mine = medsOf(day()),
+    open = mine.filter((k) => !day().r?.[k]),
+    here = open.filter((k) => (r.bed ? k.endsWith(':z') : tabOf(k.slice(-1)) === tab)),
+    title = (k) => s.meds[k.split(':')[0]].n;
+  // ยา: จดเฉพาะเมื่อรู้แน่ว่าเป็นตัวไหน มื้อไหน ไม่เดา
+  const doses = [],
+    already = [];
+  for (const id of r.med) {
+    const all = open.filter((k) => k.startsWith(id + ':')),
+      k = here.find((x) => x.startsWith(id + ':')) || (all.length === 1 ? all[0] : null);
+    if (k) doses.push(k);
+    else if (all.length) return fail(`${s.meds[id].n} มื้อไหน ลองบอกด้วย เช่น เช้า หรือก่อนนอน`);
+    else already.push(s.meds[id].n);
+  }
+  if (r.medAny) {
+    if (!here.length) return fail(mine.length ? 'ยาช่วงนี้จดครบแล้ว' : 'ยังไม่มียาในรายการ กดเพิ่มยาก่อนนะ');
+    if (here.length > 1 && !r.medAll) return fail(`ยาตัวไหน ${here.map(title).join(' หรือ ')}`);
+    doses.push(...here);
+  }
+  if (!some && !r.cof && r.lift === null && !doses.length && !r.medNo.length && !r.meal && !r.feel)
+    return fail(
+      already.length
+        ? `${already.join(', ')} จดไปแล้ว หรือวันนี้ไม่ต้องกิน`
+        : 'ยังไม่เข้าใจ ลองแบบนี้ กินครบแล้ว, กินโปรตีนแล้ว, กินยาแล้ว, มื้อเย็นจุก, วันนี้สดชื่น',
+    );
   push();
-  if (r.slot) cur = r.slot;
-  const d = edit();
-  let extra = '';
-  if (r.lift !== null) d.lift = r.lift;
-  const home = (i) => (S[cur].all.includes(i) ? cur : Object.keys(S).find((k) => S[k].all.includes(i)));
-  if (r.all) S[cur].core.filter((i) => !r.no.includes(i)).forEach((i) => take(cur, i));
-  r.yes.forEach((i) => {
-    const h = home(i);
-    if (i === 'z' && zinc() >= 3) extra = ' Zinc ครบ 3 ครั้งใน 7 วันแล้ว พักก่อนนะ';
-    take(h, i);
-  });
-  r.no.forEach((i) => delete d.t[home(i) + i]);
+  if (r.slot && (some || doses.length)) cur = r.slot;
+  const d = edit(),
+    out = [],
+    wait = some && medWait();
+  if (r.lift !== null) {
+    d.lift = r.lift;
+    out.push(r.lift ? 'วันนี้วันเวท ลุยเลย' : 'รับทราบ วันนี้พัก');
+  }
+  if (doses.length) {
+    d.r ??= {};
+    doses.forEach((k) => (d.r[k] = Date.now()));
+    out.push(`จดแล้ว ${doses.map(title).join(', ')} ${clockOf(Date.now())}`);
+    const g = Math.max(...doses.map((k) => s.meds[k.split(':')[0]].g || 0));
+    if (g) out.push(`กินอาหารเสริมได้ตั้งแต่ ${clockOf(Date.now() + g * HR)}`);
+  }
+  if (already.length) out.push(`${already.join(', ')} จดไปแล้ว`);
+  for (const id of r.medNo) {
+    const k = mine.find((x) => x.startsWith(id + ':') && tabOf(x.slice(-1)) === tab);
+    if (k && d.r) delete d.r[k];
+    out.push(`${s.meds[id].n} ยังไม่ได้กิน`);
+  }
+  if (some) {
+    const home = (i) => (S[cur].all.includes(i) ? cur : Object.keys(S).find((k) => S[k].all.includes(i)));
+    if (r.all) S[cur].core.filter((i) => !r.no.includes(i)).forEach((i) => take(cur, i));
+    let zn = false;
+    r.yes.forEach((i) => {
+      if (i === 'z' && zinc() >= 3) zn = true;
+      take(home(i), i);
+    });
+    r.no.forEach((i) => delete d.t[home(i) + i]);
+    const q = S[cur],
+      rest = q.core.filter((i) => !d.t[cur + i]);
+    out.push(
+      q.core.length
+        ? `จดแล้ว ชุด${q.n} ${q.core.length - rest.length}/${q.core.length}${rest.length ? ' เหลือ ' + names(rest) : ' ครบ'}`
+        : 'จดแล้ว',
+    );
+    if (zn) out.push('Zinc ครบ 3 ครั้งใน 7 วันแล้ว พักก่อนนะ');
+    if (wait) out.push(`ระวัง ${wait.med.n} ตั้งไว้ให้เว้นถึง ${clockOf(wait.until)}`);
+    // บอกว่ากินครบ ไม่ได้แปลว่ากินยาด้วย
+    const left = medsOf(d).filter((k) => tabOf(k.slice(-1)) === cur && !d.r?.[k]);
+    if (r.all && left.length) out.push(`ยังไม่ได้จดยา ${left.map(title).join(', ')}`);
+  }
   if (r.cof) {
     const last = Math.max(d.t.mdx || 0, d.t.ndx || 0);
-    if (last && Date.now() - last < HR) extra = ' ครั้งหน้าเว้นกาแฟจาก Double X 1–2 ชม.นะ';
     d.cof = Date.now();
+    out.push(
+      last && Date.now() - last < HR
+        ? 'จดกาแฟ/ชาแล้ว ครั้งหน้าเว้นจาก Double X 1–2 ชม.นะ'
+        : 'จดกาแฟ/ชาแล้ว เว้น Double X 1–2 ชม.',
+    );
   }
-  const q = S[cur],
-    rest = q.core.filter((i) => !d.t[cur + i]);
-  const ate = r.all || r.yes.length || r.no.length;
-  go(
-    (ate
-      ? `จดแล้ว ชุด${q.n} ${q.core.length - rest.length}/${q.core.length}${rest.length ? ' เหลือ ' + names(rest) : ' ครบ'}`
-      : r.cof
-        ? 'จดกาแฟ/ชาแล้ว เว้น Double X 1–2 ชม.'
-        : r.lift
-          ? 'วันนี้วันเวท ลุยเลย'
-          : 'รับทราบ วันนี้พัก') + extra,
-  );
-  return true;
+  if (r.meal) {
+    const k = r.meal.k || mealNow();
+    (d.f ??= {})[k] = [r.meal.size, Date.now()];
+    out.push(`${FN[k]} ${FS[r.meal.size]}${r.meal.guess ? ' ถ้าจุกหรือไม่อิ่ม บอกได้' : ''}`);
+  }
+  if (r.feel) {
+    d.feel = r.feel;
+    out.push(`วันนี้${FL[r.feel]}`);
+  }
+  return { ok: true, text: out.join(' · ') };
 }
-const EX = ['กินชุดเช้าครบแล้ว', 'กินครบแล้ว ข้ามโปรตีน', 'กิน Double X แล้ว', 'เพิ่งดื่มกาแฟ'];
+const EX = ['กินครบแล้ว', 'กินครบแล้ว ข้ามโปรตีน', 'กินยาแล้ว', 'มื้อนี้พอดี', 'เพิ่งดื่มกาแฟ', 'วันนี้สดชื่น'];
 $('ex').innerHTML = EX.map((t, i) => `<button id="ex-${i}">${t}</button>`).join('');
 $('ex').onclick = (e) => {
   const b = e.target.closest('button');
-  if (b) {
-    $('note').value = b.textContent;
-    s.draft = b.textContent;
-    save();
-    $('note').focus();
-  }
+  if (b) tell(b.textContent);
 };
 $('tabs').onclick = (e) => {
   const b = e.target.closest('button');
@@ -1600,6 +1672,7 @@ $('tg').onclick = (e) => {
   ($('g-' + k) || $('g-off')).focus({ preventScroll: true });
 };
 const SM = matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth',
+  NAMES = ['today', 'garden', 'nut', 'shelf', 'me', 'ob', 'scan', 'med'],
   PG = ['stage', 'prog', 'nut', 'shelf', 'me', 'ob', 'scan', 'med'];
 const show = (p) => {
   page = p;
@@ -1613,6 +1686,7 @@ const show = (p) => {
   ordQ = {};
   toast = '';
   msg = '';
+  $('nr').hidden = true;
   for (const i of PG) $(i).style.minHeight = '';
   render();
   free = true;
@@ -1832,15 +1906,36 @@ $('note').oninput = () => {
   s.draft = $('note').value;
   save();
 };
+// คำตอบขึ้นใต้ช่องพิมพ์ ตรงที่สายตาอยู่
+const answer = (text, ok) => {
+  $('nr').hidden = false;
+  $('nr').className = ok ? 'ok' : '';
+  $('nr').firstElementChild.textContent = text;
+  $('nu').hidden = !ok || !hist.length;
+};
+function tell(text) {
+  const v = text.trim();
+  if (!v) {
+    answer('พิมพ์ว่ากินอะไรแล้ว หรือแตะตัวอย่างด้านล่าง', false);
+    return $('note').focus();
+  }
+  const { ok, text: reply } = note(v);
+  if (ok) {
+    $('note').value = s.draft = '';
+    go(reply);
+    toast = '';
+    snack();
+    $('note').blur();
+  }
+  answer(reply, ok);
+}
 $('nf').onsubmit = (e) => {
   e.preventDefault();
-  const v = $('note').value.trim();
-  if (v && note(v)) {
-    $('note').value = '';
-    s.draft = '';
-    save();
-  }
-  $('note').blur();
+  tell($('note').value);
+};
+$('nu').onclick = () => {
+  undo();
+  answer('ย้อนกลับให้แล้ว', false);
 };
 $('stock').onchange = (e) => {
   const i = e.target.dataset.i,
@@ -2639,7 +2734,7 @@ const FLIP = ['yest', 'steps', 'items', 'meal', 'ask', 'quick', 'nf', 'stock', '
   seen = (e) => e && e.isConnected && e.offsetParent !== null;
 let hold = null;
 const pin = () => {
-  const c = $(PG[['today', 'garden', 'nut', 'shelf', 'me', 'ob', 'scan', 'med'].indexOf(page)]);
+  const c = $(PG[NAMES.indexOf(page)]);
   c.style.minHeight = Math.ceil(scrollY + innerHeight) + 'px';
 };
 document.addEventListener(
@@ -2741,10 +2836,17 @@ document.addEventListener('focusout', () => {
   if (document.body.classList.contains('ty')) pin();
   clearTimeout(kt);
   kt = setTimeout(() => {
-    if (!field()) {
-      pin();
-      document.body.classList.remove('ty');
-    }
+    if (field() || !document.body.classList.contains('ty')) return;
+    // ปิดคีย์บอร์ดแล้วไม่ให้เหลือที่ว่างใต้เนื้อหา: เลื่อนกลับนุ่ม ๆ เท่าที่จำเป็น
+    const c = $(PG[NAMES.indexOf(page)]),
+      y = scrollY;
+    document.body.classList.remove('ty');
+    c.style.minHeight = '';
+    const end = Math.max(0, document.documentElement.scrollHeight - innerHeight);
+    if (end >= y) return scrollTo(0, y);
+    c.style.minHeight = Math.ceil(y + innerHeight) + 'px';
+    scrollTo(0, y);
+    scrollTo({ top: end, behavior: SM });
   }, 250);
 });
 vv?.addEventListener('resize', () => setTimeout(lift, 30));
@@ -2762,6 +2864,9 @@ const fromLink = async () => {
 };
 fromLink();
 addEventListener('hashchange', fromLink);
+const at = APP.deployed && new Date(APP.deployed);
+$('ver2').textContent =
+  `เวอร์ชัน ${APP.version}${at ? ` · deploy ${at.toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: 'numeric' })} ${at.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' })} น.` : ' · เครื่องพัฒนา'}${APP.commit ? ` · ${APP.commit}` : ''}`;
 if (!SYNC) $('sy').hidden = $('sy').previousElementSibling.hidden = true;
 const syncTick = () => !document.hidden && sync.on && sync.now();
 syncTick();

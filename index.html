@@ -48,9 +48,12 @@
                 autocomplete="off"
                 enterkeyhint="send"
                 aria-label="บอกว่ากินอะไรแล้ว"
-                placeholder="หรือพิมพ์ กินครบแล้ว ข้ามโปรตีน"
-              /><button>บอก</button>
+                placeholder="พิมพ์บอกได้ เช่น กินยาแล้ว"
+              /><button id="tell">บอก</button>
             </form>
+            <div id="nr" role="status" hidden>
+              <span></span><button type="button" class="pill" id="nu">ย้อนกลับ</button>
+            </div>
             <div id="ex"></div>
           </div>
         </div>
@@ -71,6 +74,7 @@
           <div>
             <div id="num"></div>
             <p id="goal"></p>
+            <p id="ver2"></p>
             <p class="dim">1 วันมี 1 ต้น กิน 1 อย่างโต 1 ขั้น ครบทุกอย่างออกดอก</p>
             <p id="sum" style="margin-top: 8px"></p>
           </div>

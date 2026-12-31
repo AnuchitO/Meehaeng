@@ -14,6 +14,7 @@ const SHELL = [
   'js/scan.js',
   'js/state.js',
   'js/sync.js',
+  'js/version.js',
   'manifest.webmanifest',
 ];
 

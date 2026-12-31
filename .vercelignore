@@ -1,5 +1,5 @@
 test
-scripts
+scripts/serve.js
 supabase
 .claude
 .mcp.json
