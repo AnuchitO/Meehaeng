@@ -1470,10 +1470,84 @@ const mealP = (x) => x.p || (x.i && isMeal(x.i) ? ((I[x.i].pro || 0) * x.n) / I[
 const nuOf = (x) => (x.i ? (isMeal(x.i) ? times(I[x.i].nu, x.n / I[x.i].u) : {}) : x.nu || {});
 const foodNu = (d) => sum(Object.values(d.x || {}).map(nuOf));
 const xFood = (d) => Object.values(d.x || {}).reduce((a, x) => a + mealP(x), 0);
-const xProtein = (d) =>
-  Object.values(d.x || {}).reduce((a, x) => a + (mealP(x) || ((NU[x.i]?.pro || 0) * x.n) / (I[x.i]?.u || 1)), 0);
-const foodP = (d) =>
-  xFood(d) + Object.entries(d.f || {}).reduce((a, [k, z]) => (FT[k] ? a + meal(k).p * (FF[z?.[0]] || 0) : a), 0);
+const foodP = (d, wd) =>
+  xFood(d) + Object.entries(d.f || {}).reduce((a, [k, z]) => (FT[k] ? a + meal(k, wd).p * (FF[z?.[0]] || 0) : a), 0);
+// โปรตีนผงนับเฉพาะเมื่ออยู่ในชุดของมื้อนั้นจริง
+const whey = (k) => (CORE().includes(k + 'p') ? 17.5 : 0);
+const MEALS = ['m', 'n', 'x', 'e'];
+const planP = () => MEALS.reduce((a, k) => a + meal(k).p + whey(k), 0);
+// โปรตีนวันนี้ ชุดเดียวกันทุกหน้า: ได้แล้วจากอะไร ยังขาดเท่าไร และที่เหลือตามแผนพอไหม
+function proteinToday() {
+  const d = day(),
+    now = new Date(),
+    h = now.getHours() + now.getMinutes() / 60,
+    low = Math.round((s.kg || 60) * PL()),
+    high = Math.round((s.kg || 60) * 2),
+    from = [];
+  const add = (n, g, pic) => {
+    const old = from.find((x) => x.n === n);
+    if (old) old.g += g;
+    else if (g) from.push({ n, g, pic });
+  };
+  for (const k of Object.keys(d.t)) if (I[k.slice(1)]) add(I[k.slice(1)].n, NU[k.slice(1)]?.pro || 0, icon(k.slice(1)));
+  for (const k of MEALS) if (d.f?.[k]) add(FN[k], meal(k).p * (FF[d.f[k][0]] || 0), FD.rice);
+  for (const x of Object.values(d.x || {}))
+    add(extraName(x), mealP(x) || ((NU[x.i]?.pro || 0) * x.n) / (I[x.i]?.u || 1), x.i ? icon(x.i) : FD.rice);
+  const got = from.reduce((a, x) => a + x.g, 0),
+    open = MEALS.filter((k) => !d.f?.[k]),
+    // มื้อที่เลยเวลามานานแล้ว อาจกินแล้วแต่ไม่ได้จด จึงไม่นับว่ายังจะได้
+    next = open.filter((k) => h < FT[k] + 2.5),
+    late = open.filter((k) => h >= FT[k] + 2.5),
+    dose = d.off ? [] : CORE().filter((k) => !d.t[k] && NU[k.slice(1)]?.pro),
+    soon = next.reduce((a, k) => a + meal(k).p, 0) + dose.reduce((a, k) => a + NU[k.slice(1)].pro, 0),
+    lack = Math.max(0, low - Math.round(got));
+  return { low, high, from, got, next, late, dose, soon, lack, short: Math.max(0, Math.ceil(low - got - soon)) };
+}
+const addFood = (g) => {
+  let hen = Math.floor(g / 31),
+    egg = Math.ceil((g - hen * 31) / 6.3);
+  if (egg > 4) {
+    hen++;
+    egg = 0;
+  }
+  return {
+    pic: `<div class="food">${HEN.repeat(hen)}${hen && egg ? '<span class="plus">+</span>' : ''}${EGG.repeat(egg)}</div>`,
+    t: `${hen ? `อกไก่ ${hen * 100} กรัม` : ''}${hen && egg ? ' กับ' : ''}${egg ? `ไข่ ${egg} ฟอง` : ''}`,
+  };
+};
+const proteinCard = (q) => {
+  const g = Math.round(q.got),
+    full = Math.max(q.low, q.got),
+    later = Math.min(q.soon, Math.max(0, full - q.got)),
+    list = (a) => a.map((k) => FN[k]).join(' '),
+    rest = [
+      q.next.length && list(q.next),
+      q.dose.length && `${[...new Set(q.dose.map((k) => I[k.slice(1)].n))].join(' ')} ${q.dose.length} ครั้ง`,
+    ]
+      .filter(Boolean)
+      .join(' และ'),
+    more = q.short ? addFood(q.short) : null,
+    // กินครบแผนแล้วจะเกินช่วง และงดโปรตีนผงได้โดยยังถึงเป้า
+    spare =
+      q.got + q.soon > q.high && q.dose.length && q.got + q.soon - 17.5 >= q.low
+        ? ` ถ้ากินครบทั้งหมดจะเป็น ${Math.round(q.got + q.soon)} กรัม เกินที่ต้องใช้ ข้ามโปรตีนผงได้ 1 ครั้ง`
+        : '';
+  const [head, text] =
+    q.got > q.high * 1.1
+      ? ['มากเกินช่วงที่แนะนำแล้ว', `วันนี้ไม่ต้องเพิ่มโปรตีนแล้ว ควรได้ ${q.low}–${q.high} กรัม`]
+      : !q.lack
+        ? ['ถึงเป้าแล้ว', `ได้อีกไม่เกิน ${q.high} กรัมก็ยังพอดี`]
+        : !q.short
+          ? [
+              `ยังขาดอีก ${q.lack} กรัม`,
+              `กินที่เหลือตามแผน (${rest}) จะได้อีกราว ${Math.round(q.soon)} กรัม ถึงเป้าได้ ไม่ต้องหาเพิ่ม${spare}`,
+            ]
+          : [
+              `ยังขาดอีก ${q.lack} กรัม`,
+              `${rest ? `ที่เหลือตามแผน (${rest}) ให้ราว ${Math.round(q.soon)} กรัม ยังไม่พอ ` : ''}เพิ่ม${more.t}`,
+            ];
+  return `<div class="prt"><span><strong>${g}</strong> / ${q.low} กรัม</span><b class="${q.lack ? '' : q.got > q.high * 1.1 ? 'much' : 'ok'}">${head}</b></div><div class="bar2" role="img" aria-label="ได้โปรตีนแล้ว ${g} กรัม จากเป้า ${q.low} กรัม"><div class="s2" style="width:${(q.got / full) * 100}%"></div>${later ? `<div class="fd" style="width:${(later / full) * 100}%"></div>` : ''}</div>${q.lack && q.soon ? '<div class="pk"><span><i class="a"></i>ได้แล้ว</span><span><i class="b"></i>จะได้จากที่เหลือตามแผน</span></div>' : ''}<p>${text}</p>${more ? more.pic : ''}${q.lack && q.late.length ? `<p class="lt">${list(q.late)} ยังไม่ได้จด ถ้ากินแล้ว จดไว้ตัวเลขจะตรงขึ้น</p>` : ''}`;
+};
 const mealNow = () => {
   const f = day().f || {},
     H = new Date().getHours();
@@ -1484,7 +1558,7 @@ const mealCard = (k, up) => {
   const M = meal(k),
     z = day().f?.[k]?.[0] || 0,
     ask = `<div style="margin-top:${up ? 4 : 8}px">${z ? 'กินแล้ว รู้สึก' : 'กินแล้วรู้สึกยังไง กดเลย'}</div><div class="sz">${[1, 2, 3].map((v) => `<button data-f="${k}" data-v="${v}" aria-pressed="${z === v}" style="--b:${['', '#cfdefb', '#bfe8d6', '#ffc9bd'][v]}">${FS[v]}</button>`).join('')}</div>`;
-  return `<div class="mt"><b>${FN[k]} ${clock(FT[k])}</b><span>โปรตีนราว ${Math.round(M.p + (M.sc ? 17.5 : 0))} ก.</span></div>${up ? ask : ''}<div class="fi">${M.sc ? `<div>${icon('p').replace('class="i"', '')}<b>1 ช้อน</b>โปรตีนผง</div>` : ''}${M.i.map(([i, n, q]) => `<div>${FD[i]}<b>${q}</b>${n}</div>`).join('')}</div>${M.t ? `<p>${M.t}</p>` : ''}${(k === 'm' || k === 'e') && heavy(k) ? '<p><b>ลดข้าวให้ 1 ทัพพีแล้ว</b> เพราะมื้อนี้จุก 2 ครั้งติด ย้ายไปของว่างแทน</p>' : ''}${up ? '' : ask}`;
+  return `<div class="mt"><b>${FN[k]} ${clock(FT[k])}</b><span>โปรตีนราว ${Math.round(M.p + whey(k))} ก.</span></div>${up ? ask : ''}<div class="fi">${whey(k) ? `<div>${icon('p').replace('class="i"', '')}<b>1 ช้อน</b>โปรตีนผง</div>` : ''}${M.i.map(([i, n, q]) => `<div>${FD[i]}<b>${q}</b>${n}</div>`).join('')}</div>${M.t ? `<p>${M.t}</p>` : ''}${(k === 'm' || k === 'e') && heavy(k) ? '<p><b>ลดข้าวให้ 1 ทัพพีแล้ว</b> เพราะมื้อนี้จุก 2 ครั้งติด ย้ายไปของว่างแทน</p>' : ''}${up ? '' : ask}`;
 };
 const logFood = (k, v) => {
   push();
@@ -1541,12 +1615,11 @@ function eat() {
    })
    .join('')}`;
   const M = ks.map((k) => meal(k)),
-    P = Math.round(M.reduce((a, m) => a + m.p + (m.sc ? 17.5 : 0), 0)),
     C = Math.round(M.reduce((a, m) => a + m.c, 0) / 50) * 50;
-  const xp = Math.round(xProtein(day())),
-    xk = Math.round(foodNu(day()).kc || 0);
+  const xk = Math.round(foodNu(day()).kc || 0);
+  $('ept').innerHTML = proteinCard(proteinToday());
   $('et').textContent =
-    `ทั้งวัน โปรตีน ${P} ก. พลังงาน ${C.toLocaleString('th-TH')} kcal${xp || xk ? ` วันนี้กินเพิ่มอีก${xp ? ` โปรตีน ${xp} ก.` : ''}${xk ? ` ${xk.toLocaleString('th-TH')} kcal` : ''}` : ''}`;
+    `ถ้ากินครบทุกมื้อ ได้โปรตีนราว ${Math.round(planP())} ก. พลังงานราว ${C.toLocaleString('th-TH')} kcal${xk ? ` ยังไม่รวมของที่จดเพิ่ม ${xk.toLocaleString('th-TH')} kcal` : ''}`;
   const nx = ks.find((k) => !f[k] && nt < FT[k] + 2.5) || ks.find((k) => !f[k]) || 'e',
     op = openM || nx;
   $('ms').innerHTML = ks
@@ -1554,7 +1627,7 @@ function eat() {
       const z = f[k]?.[0] || 0;
       return k === op
         ? `<div class="mc">${mealCard(k)}</div>`
-        : `<button class="mr" id="mr-${k}" data-o="${k}" aria-expanded="false"><b>${clock(FT[k])}</b><span>${FN[k]}<small>${z ? FS[z] : 'โปรตีนราว ' + Math.round(M[i].p + (M[i].sc ? 17.5 : 0)) + ' ก.'}</small></span><i>${M[
+        : `<button class="mr" id="mr-${k}" data-o="${k}" aria-expanded="false"><b>${clock(FT[k])}</b><span>${FN[k]}<small>${z ? FS[z] : 'โปรตีนราว ' + Math.round(M[i].p + whey(k)) + ' ก.'}</small></span><i>${M[
             i
           ].i
             .slice(0, 3)
@@ -1583,13 +1656,14 @@ function nutri() {
   $('eat').hidden = ev !== 'e';
   $('nuw').hidden = ev !== 'n';
   if (ev === 'e') return eat();
-  const mode = nv || (Object.keys(day().t).length || day().x ? 't' : 'p'),
+  const mode = nv || 't',
     kg = s.kg || 60,
     cm = s.cm || 172;
   for (const b of $('ns').children) b.setAttribute('aria-pressed', b.dataset.v === mode);
   const c = {},
     eaten = [];
   let none = false,
+    nDays = 0,
     fo = 0;
   if (mode === 'p') fo = ['m', 'n', 'x', 'e'].reduce((a, k) => a + meal(k).p, 0);
   if (mode === 'p')
@@ -1598,15 +1672,23 @@ function nutri() {
       c[i] = (c[i] || 0) + 1;
     });
   else {
-    const ds = [];
+    const ds = [],
+      wds = [];
     if (mode === 't') ds.push(day());
     else
       for (let n = 1; n <= 7; n++) {
         const k = key(ago(n));
-        if (k >= s.start && !day(k).off) ds.push(day(k));
+        const d = s.days[k];
+        // วันที่ไม่ได้จดอะไรเลย ไม่รู้ว่ากินอะไร จึงไม่เอามาหาร
+        if (k >= s.start && d && !d.off && (Object.keys(d.t).length || d.x || Object.keys(d.f || {}).length)) {
+          ds.push(day(k));
+          // เมนูบ่ายเปลี่ยนตามวัน ต้องคิดตามวันนั้น ไม่ใช่วันนี้
+          wds.push(ago(n).getDay());
+        }
       }
     none = !ds.length;
-    fo = ds.length ? ds.reduce((a, d) => a + foodP(d), 0) / ds.length : 0;
+    nDays = ds.length;
+    fo = ds.length ? ds.reduce((a, d, n) => a + foodP(d, wds[n]), 0) / ds.length : 0;
     ds.forEach((d) =>
       Object.keys(d.t).forEach((k) => {
         const i = k.slice(1);
@@ -1707,22 +1789,22 @@ function nutri() {
             .map((e) => `<button class="pill" id="mf-${e.i}" data-own="${e.i}">เติมข้อมูล ${e.n}</button>`)
             .join('')}`
         : '');
-  const pr = v.pro || 0,
-    L = Math.round(kg * PL()),
-    H = Math.round(kg * 2),
-    rest = Math.max(0, Math.ceil(L - pr - fo)),
-    full = Math.max(L, pr + fo),
-    bmi = kg / (cm / 100) ** 2;
-  let hen = Math.floor(rest / 31),
-    egg = Math.ceil((rest - hen * 31) / 6.3);
-  if (egg > 4) {
-    hen++;
-    egg = 0;
-  }
+  // อาหารเสริม: วันนี้ยังกินไม่ครบแผน "ยังน้อย" จึงเป็นแค่ถึงตอนนี้
+  const wait = mode === 't' && !day().off ? CORE().filter((k) => !day().t[k]).length : 0;
+  $('nw').hidden = !wait;
+  $('nw').textContent = `นับเท่าที่จดถึงตอนนี้ ยังเหลืออาหารเสริมตามแผนอีก ${wait} รายการ`;
+  const bmi = kg / (cm / 100) ** 2,
+    low = Math.round(kg * PL()),
+    high = Math.round(kg * 2);
+  const q =
+    mode === 't'
+      ? proteinToday()
+      : { low, high, got: (v.pro || 0) + fo, from: [], next: [], late: [], dose: [], soon: 0 };
+  if (mode !== 't') q.short = q.lack = Math.max(0, Math.ceil(low - q.got));
+  $('proh').textContent = { t: 'โปรตีนวันนี้', a: 'โปรตีนเฉลี่ยวันละ', p: 'โปรตีนถ้ากินครบแผน' }[mode];
   $('pro').innerHTML =
-    `<div class="bar2" role="img" aria-label="ได้จากอาหารเสริม ${nf(pr)} กรัม จากเป้า ${L} กรัม"><div class="s" style="width:${(pr / full) * 100}%">${pr / full > 0.14 ? nf(pr) + ' ก.' : ''}</div>${fo ? `<div class="s2" style="width:${(fo / full) * 100}%">${fo / full > 0.2 ? 'อาหาร ' + Math.round(fo) + ' ก.' : ''}</div>` : ''}${rest ? `<div class="fd" style="flex:1">อีก ${rest} ก. จากอาหาร</div>` : ''}</div>
-  ${rest ? `<div class="food">${HEN.repeat(hen)}${hen && egg ? '<span class="plus">+</span>' : ''}${EGG.repeat(egg)}</div><p style="font-size:15px">ประมาณ${hen ? `อกไก่ ${hen * 100} กรัม` : ''}${hen && egg ? ' กับ' : ''}${egg ? `ไข่ ${egg} ฟอง` : ''} ก็ครบวันละ ${L} กรัม</p>` : `<p style="margin-top:10px">รวม ${Math.round(pr + fo)} กรัม ${pr + fo > H * 1.1 ? 'เกินช่วงที่แนะนำแล้ว ไม่ต้องเพิ่ม' : 'พอดีแล้ว'} (ควรได้ ${L}–${H})</p>`}
-  <div class="bd"><span>หนัก ${kg} กก. สูง ${cm} ซม.</span><button class="pill" id="tome">แก้ในหน้าฉัน</button><span>คนเล่นเวทควรได้ ${L}–${H} กรัม BMI ${bmi.toFixed(1)}${bmi >= 18.5 && bmi < 23 ? ' ปกติ' : bmi < 18.5 ? ' ต่ำกว่าเกณฑ์' : ' สูงกว่าเกณฑ์เอเชีย'}</span></div>`;
+    `${proteinCard(q)}${q.from.length ? `<div class="src">${q.from.map((x) => `<span>${x.pic}${x.n} <b>${nf(x.g)} ก.</b></span>`).join('')}</div>` : ''}${mode === 'a' ? `<p class="lt">เฉลี่ยจาก ${nDays} วันที่จดไว้ มื้อที่ลืมจดจะทำให้ตัวเลขต่ำกว่าจริง</p>` : ''}
+  <div class="bd"><span>หนัก ${kg} กก. สูง ${cm} ซม.</span><button class="pill" id="tome">แก้ในหน้าฉัน</button><span>เป้าหมายคือวันละ ${low}–${high} กรัม BMI ${bmi.toFixed(1)}${bmi >= 18.5 && bmi < 23 ? ' ปกติ' : bmi < 18.5 ? ' ต่ำกว่าเกณฑ์' : ' สูงกว่าเกณฑ์เอเชีย'}</span></div>`;
   const give = {
     p: 'โปรตีน 17.5 กรัมต่อช้อน',
     dx: 'วิตามิน แร่ธาตุ และสารสกัดพืช',

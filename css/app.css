@@ -1116,14 +1116,14 @@ footer {
   border-radius: 26px;
   padding: 16px;
 }
-#pro .bar2 {
+:is(#pro, #ept) .bar2 {
   display: flex;
   height: 44px;
   border-radius: 14px;
   overflow: hidden;
   background: #e5eaf3;
 }
-#pro .bar2 div {
+:is(#pro, #ept) .bar2 div {
   display: grid;
   place-items: center;
   font:
@@ -1136,10 +1136,10 @@ footer {
 #pro .s {
   background: #ff9db0;
 }
-#pro .s2 {
+:is(#pro, #ept) .s2 {
   background: #93dcbd;
 }
-#pro .fd {
+:is(#pro, #ept) .fd {
   background: repeating-linear-gradient(135deg, #d6e2fb 0 9px, #eaf0fd 9px 18px);
 }
 .food {
@@ -3290,4 +3290,72 @@ body.veil > * {
 }
 #lks {
   margin: 14px 0 0;
+}
+
+/* โปรตีนวันนี้ การ์ดเดียวกันทั้งสองแท็บ */
+#ept {
+  background: #fff;
+  border-radius: 20px;
+  padding: 16px;
+}
+.prt {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin-bottom: 10px;
+}
+.prt strong {
+  font-size: 30px;
+  line-height: 1;
+}
+.prt b.ok {
+  color: #14694c;
+}
+.pk {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin-top: 8px;
+  font-size: 14px;
+}
+.pk i {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  border-radius: 4px;
+  margin-right: 6px;
+  vertical-align: -2px;
+}
+.pk .a {
+  background: #8fdcb9;
+}
+.pk .b {
+  background: repeating-linear-gradient(-45deg, #cfdefb 0 5px, #e6eefd 5px 10px);
+}
+#ept p,
+#pro > p {
+  margin: 10px 0 0;
+}
+#pro .src {
+  margin-top: 12px;
+}
+#pro .src svg {
+  width: 22px;
+  height: 22px;
+}
+.lt {
+  font-size: 15px;
+  color: #4b6078;
+}
+#nw {
+  margin: 12px 0 0;
+}
+#et {
+  margin: 4px 0 12px;
+}
+
+.prt b.much {
+  color: #b83a2b;
 }
