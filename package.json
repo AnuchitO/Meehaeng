@@ -1,6 +1,6 @@
 {
   "name": "meehaeng",
-  "version": "0.12.0",
+  "version": "0.13.0",
   "private": true,
   "type": "module",
   "description": "A playful supplement and meal tracker in Thai. Data is end-to-end encrypted before it leaves the device.",

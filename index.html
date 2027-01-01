@@ -33,6 +33,8 @@
             </div>
             <div id="steps" hidden></div>
             <div id="items"></div>
+            <ul id="xt"></ul>
+            <button class="more" id="more">+ จดที่กินเพิ่ม</button>
             <div class="meal" id="meal"></div>
             <div id="ask" hidden>
               <h3>วันนี้รู้สึกมีแรงแค่ไหน</h3>
@@ -371,6 +373,43 @@
         <div id="mdp" role="status"></div>
         <button class="go" id="mdok">บันทึกยา</button>
         <button class="pill" id="mdd">ลบยานี้</button>
+      </div>
+    </section>
+    <section id="add" hidden>
+      <div class="w">
+        <div class="bk0"><button id="adx">ยกเลิก</button></div>
+        <h2 id="adh"></h2>
+        <div class="ch pic" id="ad-i"></div>
+        <div id="ado" hidden>
+          <label for="ad-o">กินอะไร</label>
+          <input id="ad-o" maxlength="30" autocomplete="off" enterkeyhint="done" placeholder="เช่น ทูน่ากระป๋อง" />
+          <div class="ch" id="adr"></div>
+          <label for="ad-p">โปรตีนกี่กรัม</label>
+          <input
+            id="ad-p"
+            type="number"
+            inputmode="numeric"
+            min="0"
+            max="200"
+            enterkeyhint="done"
+            placeholder="ไม่รู้ เว้นว่างได้"
+          />
+        </div>
+        <h3>กินตอนไหน</h3>
+        <div class="ch" id="ad-s"></div>
+        <div id="adw" hidden>
+          <h3>นับเป็นแบบไหน</h3>
+          <div class="ch" id="ad-w"></div>
+        </div>
+        <div id="adq" hidden>
+          <h3>จำนวน</h3>
+          <div class="adq">
+            <button id="ad-q-d" data-g="q" data-v="-1" aria-label="ลด">−</button><b id="adn" aria-live="polite"></b
+            ><button id="ad-q-u" data-g="q" data-v="1" aria-label="เพิ่ม">+</button>
+          </div>
+        </div>
+        <p id="adp" role="status"></p>
+        <button class="go" id="adok"></button>
       </div>
     </section>
     <section id="own" hidden>

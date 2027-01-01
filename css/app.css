@@ -2310,13 +2310,15 @@ body.ob #nav {
   font-size: 16px;
 }
 #med,
-#own {
+#own,
+#add {
   min-height: calc(var(--vh, 1vh) * 100);
   background: #dfe6fb;
   padding: calc(10px + env(safe-area-inset-top, 0px)) 0 calc(28px + env(safe-area-inset-bottom, 0px));
 }
 #med .w,
-#own .w {
+#own .w,
+#add .w {
   max-width: 520px;
 }
 #mdt button,
@@ -2327,14 +2329,17 @@ body.ob #nav {
   font-size: 16px;
 }
 #med h2,
-#own h2 {
+#own h2,
+#add h2 {
   margin: 6px 0 4px;
   font-size: 28px;
 }
 #med h3,
 #med label,
 #own h3,
-#own label {
+#add h3,
+#own label,
+#add label {
   display: block;
   margin: 18px 0 8px;
   font:
@@ -2343,7 +2348,8 @@ body.ob #nav {
     sans-serif;
 }
 #med input,
-#own input {
+#own input,
+#add input {
   width: 100%;
   height: 54px;
   border: 2px solid var(--ink);
@@ -2414,7 +2420,8 @@ body.ob #nav {
   display: none;
 }
 body.ty #med,
-body.ty #own {
+body.ty #own,
+body.ty #add {
   padding-bottom: 62vh;
 }
 
@@ -2913,4 +2920,134 @@ body.ty #toast {
 }
 #owm label {
   display: block;
+}
+
+.more {
+  display: block;
+  width: 100%;
+  min-height: 48px;
+  margin-top: 10px;
+  border: 2px dashed var(--ink);
+  border-radius: 18px;
+  background: none;
+  font-size: 16px;
+}
+#xt {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+#xt:empty {
+  display: none;
+}
+#xt li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: #ffffffb0;
+  border-radius: 18px;
+  padding: 4px 4px 4px 12px;
+}
+#xt li > svg {
+  width: 30px;
+  height: 30px;
+  flex: none;
+}
+#xt span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+#xt b {
+  display: block;
+  font-weight: 500;
+  line-height: 1.25;
+}
+#xt small {
+  font:
+    14px/1.3 'Noto Sans Thai',
+    sans-serif;
+}
+#xt button {
+  width: 48px;
+  height: 48px;
+  background: none;
+  font-size: 17px;
+}
+.ch.pic button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 14px 0 10px;
+}
+.ch.pic svg {
+  width: 26px;
+  height: 26px;
+  flex: none;
+}
+#add {
+  min-height: calc(var(--vh, 1vh) * 100);
+}
+#adr {
+  margin-top: 8px;
+}
+#adr:empty {
+  display: none;
+}
+#ado[hidden],
+#adw[hidden],
+#adq[hidden] {
+  display: none;
+}
+.adq {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.adq button {
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+  background: #fff;
+  font-size: 24px;
+}
+.adq b {
+  min-width: 110px;
+  text-align: center;
+  font:
+    500 22px Mitr,
+    'Noto Sans Thai',
+    sans-serif;
+}
+#adp {
+  margin: 16px 0 12px;
+  min-height: 1.5em;
+  font-size: 16px;
+}
+#adp span {
+  display: block;
+}
+#wk .xn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  text-align: left;
+}
+#wk .xn svg {
+  width: 28px;
+  height: 30px;
+  flex: none;
+}
+#wk .xn b {
+  display: block;
+  font:
+    500 16px/1.25 Mitr,
+    'Noto Sans Thai',
+    sans-serif;
+}
+
+#ad-i {
+  margin-top: 16px;
 }

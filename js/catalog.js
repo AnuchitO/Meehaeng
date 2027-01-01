@@ -108,21 +108,26 @@ export const uses = (id) => (used ? used.includes(id) : id !== 'q' && !isOwn(id)
 
 // อาหารเสริมที่ผู้ใช้กรอกเอง id ขึ้นต้นด้วย x เก็บแยกจากรายการในแอป
 export const UNITS = { เม็ด: 'ขวด', แคปซูล: 'ขวด', ซอง: 'กล่อง', ช้อน: 'กระป๋อง' };
+// ช้อนตวงกินครึ่งช้อนได้ นอกนั้นนับเต็มหน่วย
+export const stepOf = (unit) => (unit === 'ช้อน' ? 0.5 : 1);
+export const half = (n) => (n % 1 ? `${Math.floor(n) || ''}½` : String(n));
 // ของที่เป็นผงเท่านั้นที่ต้องผสม
 export const MIXED = ['ซอง', 'ช้อน'];
 export const isOwn = (id) => /^x[a-z0-9]{1,12}$/.test(id);
 const whole = (v, lo, hi) => (Number.isInteger(+v) && +v >= lo && +v <= hi ? +v : null);
 // ชื่อถูกนำไปแสดงใน HTML จึงตัดอักขระที่เป็นโค้ดได้ออกตั้งแต่ต้น
+export const plainName = (t) =>
+  String(t)
+    .replace(/[<>"`&]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 30)
+    .trim();
 export function cleanOwn(all) {
   const out = {};
   for (const [id, o] of Object.entries(all || {})) {
     if (!isOwn(id) || !o || typeof o.n !== 'string') continue;
-    const n = o.n
-      .replace(/[<>"`&]/g, ' ')
-      .replace(/\s+/g, ' ')
-      .trim()
-      .slice(0, 30)
-      .trim();
+    const n = plainName(o.n);
     const w = ['m', 'n', 'e'].filter((k) => Array.isArray(o.w) && o.w.includes(k));
     const u = whole(o.u, 1, 50);
     if (!n || !w.length || !u || !Object.hasOwn(UNITS, o.unit)) continue;

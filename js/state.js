@@ -1,5 +1,5 @@
 // ข้อมูลที่ sync และสำรองได้ พร้อมตรวจความถูกต้อง และรวมข้อมูลจากหลายเครื่อง
-import { I, S, cleanOwn, isOwn } from './catalog.js';
+import { I, S, cleanOwn, isOwn, plainName } from './catalog.js';
 
 const DAY = /^\d{4}-\d\d-\d\d$/;
 const FIELDS = ['start', 'days', 'stock', 'log', 'use', 'name', 'goal', 'kg', 'cm', 'okf', 'oky', 'meds', 'own'];
@@ -18,6 +18,18 @@ function cleanDay(d, has) {
   if (obj(d.r)) {
     out.r = {};
     for (const [k, v] of Object.entries(d.r)) if (dose(k) && +v) out.r[k] = +v;
+  }
+  // กินเพิ่มนอกแผน: ของในรายการ { i, n หน่วย } หรืออย่างอื่น { o ชื่อ, p โปรตีนกรัม }
+  if (obj(d.x)) {
+    const x = {};
+    for (const [k, v] of Object.entries(d.x).slice(0, 40)) {
+      if (!/^e[a-z0-9]{1,14}$/.test(k) || !obj(v) || !['m', 'n', 'e'].includes(v.s) || !(+v.t > 0)) continue;
+      if (typeof v.i === 'string' && has(v.i) && Number.isInteger(+v.n * 2) && num(v.n, 0.5, 50))
+        x[k] = { i: v.i, n: +v.n, s: v.s, t: +v.t };
+      else if (typeof v.o === 'string' && plainName(v.o))
+        x[k] = { o: plainName(v.o), p: Math.round(num(v.p, 0, 200) || 0), s: v.s, t: +v.t };
+    }
+    if (Object.keys(x).length) out.x = x;
   }
   if (num(d.feel, 1, 5)) out.feel = Math.round(+d.feel);
   if (d.off) out.off = true;
@@ -121,6 +133,10 @@ const mergeDay = (l, r, b = { t: {} }) => {
   };
   if (l.f || r.f) out.f = each(b.f, l.f, r.f, (x, y) => (y[1] > x[1] ? y : x));
   if (l.r || r.r) out.r = each(b.r, l.r, r.r, Math.min);
+  if (l.x || r.x) {
+    const x = each(b.x, l.x, r.x, mine);
+    if (Object.keys(x).length) out.x = x;
+  }
   for (const k of ['c', 'mc', 'feel', 'off']) {
     const v = three(b[k], l[k], r[k], (x, y) => x ?? y);
     if (v !== undefined) out[k] = v;

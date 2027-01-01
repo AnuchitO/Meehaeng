@@ -87,3 +87,26 @@ test('ยกเลิกรายการแรกของวัน ขณะ�
   assert.deepEqual(merge(b, other, mk()).days[D].t, { mb: 2 });
   assert.equal(merge(b, mk(), b).days[D], undefined);
 });
+
+test('รายการกินเพิ่ม: ตรวจก่อนเก็บ และสองเครื่องรวมกันได้ครบ', () => {
+  const x = (o) => mk({ days: { [D]: { ...day({}), x: o } } });
+  const k = { i: 'k', n: 2, s: 'm', t: 5 };
+  const o = x({
+    e1: k,
+    e2: { o: '<b>ทูน่า</b>', p: 25.4, s: 'n', t: 6 },
+    e3: { i: 'nope', n: 1, s: 'm', t: 1 },
+    e4: { i: 'k', n: 0, s: 'm', t: 1 },
+    e5: { i: 'k', n: 1, s: 'z', t: 1 },
+    bad: k,
+  });
+  assert.deepEqual(Object.keys(o.days[D].x), ['e1', 'e2']);
+  assert.equal(o.days[D].x.e2.p, 25);
+  assert.equal(x({ e1: { i: 'p', n: 1.5, s: 'm', t: 1 } }).days[D].x.e1.n, 1.5);
+  assert.equal(x({ e1: { i: 'p', n: 0.3, s: 'm', t: 1 } }).days[D].x, undefined);
+  assert.doesNotMatch(o.days[D].x.e2.o, /[<>]/);
+  const a = x({ e1: k, ea: { ...k, t: 7 } }),
+    b = x({ e1: k, eb: { ...k, t: 8 } });
+  assert.deepEqual(Object.keys(merge(x({ e1: k }), a, b).days[D].x).sort(), ['e1', 'ea', 'eb']);
+  assert.deepEqual(Object.keys(merge(a, x({ e1: k }), a).days[D].x), ['e1']);
+  assert.equal(merge(x({ e1: k }), mk({ days: { [D]: day({}) } }), x({ e1: k })).days[D].x, undefined);
+});
