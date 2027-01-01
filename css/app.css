@@ -2932,50 +2932,6 @@ body.ty #toast {
   background: none;
   font-size: 16px;
 }
-#xt {
-  list-style: none;
-  margin: 8px 0 0;
-  padding: 0;
-  display: grid;
-  gap: 6px;
-}
-#xt:empty {
-  display: none;
-}
-#xt li {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  background: #ffffffb0;
-  border-radius: 18px;
-  padding: 4px 4px 4px 12px;
-}
-#xt li > svg {
-  width: 30px;
-  height: 30px;
-  flex: none;
-}
-#xt span {
-  flex: 1;
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-#xt b {
-  display: block;
-  font-weight: 500;
-  line-height: 1.25;
-}
-#xt small {
-  font:
-    14px/1.3 'Noto Sans Thai',
-    sans-serif;
-}
-#xt button {
-  width: 48px;
-  height: 48px;
-  background: none;
-  font-size: 17px;
-}
 .ch.pic button {
   display: inline-flex;
   align-items: center;
@@ -3050,4 +3006,24 @@ body.ty #toast {
 
 #ad-i {
   margin-top: 16px;
+}
+
+#items button.ex {
+  border: 2px solid #ffffffc0;
+}
+#items .tagx {
+  display: inline-block;
+  margin-top: 3px;
+  padding: 1px 9px;
+  border-radius: 99px;
+  background: var(--ink);
+  color: #fff;
+  font-size: 12.5px;
+}
+
+#items .ex > svg {
+  display: block;
+  margin: auto;
+  width: 34px;
+  height: 34px;
 }

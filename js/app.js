@@ -444,7 +444,12 @@ const GEAR = {
 };
 function pet() {
   const d = day(),
-    ks = Object.keys(d.t).sort((a, b) => d.t[a] - d.t[b]),
+    ks = [
+      ...Object.keys(d.t).sort((a, b) => d.t[a] - d.t[b]),
+      ...extras(d)
+        .filter(([, x]) => x.i)
+        .map(([, x]) => '+' + x.i),
+    ],
     n = total(d),
     was = lastN ?? n;
   lastN = n;
@@ -499,7 +504,9 @@ function pet() {
    .join('')}
  <path d="M116 196q8-26 34-34" stroke="#fff" stroke-width="7" fill="none" stroke-linecap="round" opacity=".85"/>${held('m', full ? 46 : 56)}${held('e', full ? 314 : 304)}</g>${full ? '<path d="M84 268l-26 8 10 14-10 14 34-4zM276 268l26 8-10 14 10 14-34-4z" fill="#c93f5c"/><rect x="82" y="264" width="196" height="38" rx="9" fill="#ff7d98"/><text x="180" y="290" text-anchor="middle" font-size="23" font-weight="600" fill="#17293b" font-family="Mitr,Noto Sans Thai,sans-serif">ครบทั้งวัน</text>' : ''}`;
   lastOk = ok;
-  $('cnt').innerHTML = `${n}<span>/${N}</span><small>${full ? 'ดอกไม้บานแล้ว' : `อีก ${N - n} อย่าง<br>ดอกไม้บาน`}</small>`;
+  const xn = extras(d).length;
+  $('cnt').innerHTML =
+    `${n}<span>/${N}</span><small>${xn ? `กินเพิ่ม ${xn} อย่าง<br>` : ''}${full ? 'ดอกไม้บานแล้ว' : `อีก ${N - n} อย่าง<br>ดอกไม้บาน`}</small>`;
   if (full && was < N) {
     for (let i = 0; i < 18; i++) {
       const e = document.createElement('i');
@@ -670,6 +677,12 @@ function progress() {
         (k) => `<button id="g-${k}" data-k="${k}" aria-pressed="${!!sd.t[k]}">${S[k[0]].n} ${I[k.slice(1)].n}</button>`,
       )
       .join('') +
+    extras(sd)
+      .map(
+        ([id, x]) =>
+          `<button id="gx-${id}" data-x="${id}" aria-pressed="true">${S[x.s].n} ${extraName(x)} (เพิ่ม)</button>`,
+      )
+      .join('') +
     `<button id="g-off" data-k="off" aria-pressed="${!!sd.off}">วันพัก</button>`;
   $('tg').insertAdjacentHTML(
     'beforeend',
@@ -682,7 +695,7 @@ function progress() {
   );
   const xl = pick != null ? extras(sd).map(([, x]) => extraName(x)) : [];
   $('det').textContent =
-    xl.length && !(dm && tn < N)
+    xl.length && dm && tn >= N
       ? `กินเพิ่ม ${xl.join(', ')}`
       : dm && pick != null && tn < N
         ? 'ขาด ' +
@@ -764,8 +777,10 @@ function render() {
   $('stage').dataset.s = cur;
   $('tabs').innerHTML = Object.entries(S)
     .map(([k, x]) => {
-      const { c, a } = tabCount(d, k);
-      return `<button id="tab-${k}" data-k="${k}" class="${a && c === a ? 'y' : ''}" aria-pressed="${k === cur}" aria-label="${x.n} ${c} จาก ${a}"><svg viewBox="0 0 40 40" aria-hidden="true">${GEAR[k]}</svg><span>${x.n}<small>${!a ? 'ไม่มี' : c === a ? 'ครบ' : c + '/' + a}</small></span></button>`;
+      const { c, a } = tabCount(d, k),
+        xn = extras(d).filter(([, x]) => x.s === k).length,
+        px = xn ? ` +${xn}` : '';
+      return `<button id="tab-${k}" data-k="${k}" class="${a && c === a ? 'y' : ''}" aria-pressed="${k === cur}" aria-label="${x.n} ${c} จาก ${a}${xn ? ` กินเพิ่ม ${xn}` : ''}"><svg viewBox="0 0 40 40" aria-hidden="true">${GEAR[k]}</svg><span>${x.n}<small>${!a ? (xn ? '' : 'ไม่มี') : c === a ? 'ครบ' : c + '/' + a}${px}</small></span></button>`;
     })
     .join('');
   $('say').textContent = msg || hello();
@@ -775,25 +790,28 @@ function render() {
     hasMed = plan.some((x) => x.kind === 'med');
   $('all').classList.toggle('dn', hasMed ? !todo.length : !rest.length);
   if (rest.length) seeI = false;
-  $('items').hidden = !rest.length && !seeI && !q.opt.some((i) => d.lift && !has(cur, i));
+  // ของที่กินเพิ่มอยู่ในชุดเดียวกับของช่วงนั้น จะได้เห็นว่ากินอะไรไปแล้วบ้าง
+  const more = extras(d).filter(([, x]) => x.s === cur);
+  $('items').hidden =
+    !rest.length && !seeI && !(more.length && !q.core.length) && !q.opt.some((i) => d.lift && !has(cur, i));
   $('all').innerHTML = rest.length
     ? rest.length < q.core.length
       ? `กินที่เหลืออีก ${rest.length} อย่างแล้ว`
       : `กินครบชุด${q.n}แล้ว`
     : !q.core.length
       ? `ช่วง${q.n}ไม่มีอาหารเสริม`
-      : `ชุด${q.n}เรียบร้อย <u>${seeI ? 'ซ่อน' : 'ดูหรือแก้'}</u>`;
+      : `ชุด${q.n}เรียบร้อย${more.length ? ` +${more.length}` : ''} <u>${seeI ? 'ซ่อน' : 'ดูหรือแก้'}</u>`;
   const opt = q.opt.filter((i) => has(cur, i) || (d.lift && left(i) !== 0 && (i !== 'z' || zinc() < 3)));
   $('items').innerHTML = [...q.core, ...opt]
     .map((i) => {
       const on = has(cur, i);
       return `<button id="it-${i}" data-i="${i}" class="${on ? 'on' : ''} ${q.opt.includes(i) ? 'opt' : ''}" aria-pressed="${on}">${icon(i)}<span><b>${I[i].n}</b><small>${on ? 'กินแล้ว' : I[i].d}</small>${mixShort(I[i])}</span></button>`;
     })
-    .join('');
-  $('xt').innerHTML = extras(d)
-    .map(
-      ([id, x]) =>
-        `<li>${x.i ? icon(x.i) : FD.rice}<span><b>${extraName(x)}</b><small>${[S[x.s].n, extraSub(x)].filter(Boolean).join(' ')}</small></span><button id="xd-${id}" data-x="${id}" aria-label="เอา${extraName(x)} ออก">✕</button></li>`,
+    .concat(
+      more.map(
+        ([id, x]) =>
+          `<button id="it-${id}" data-x="${id}" class="on ex" aria-pressed="true">${x.i ? icon(x.i) : FD.rice}<span><b>${extraName(x)}</b><small>${['กินแล้ว', x.i && extraSub(x)].filter(Boolean).join(' ')}</small><small class="tagx">กินเพิ่ม</small></span></button>`,
+      ),
     )
     .join('');
   if (hasMed) stepView(plan, todo);
@@ -1905,6 +1923,11 @@ $('tabs').onclick = (e) => {
 };
 $('items').onclick = (e) => {
   const b = e.target.closest('button');
+  if (b?.dataset.x) {
+    push();
+    dropExtra(0, b.dataset.x);
+    return go();
+  }
   if (b) {
     const i = b.dataset.i;
     tap(i);
@@ -2002,6 +2025,10 @@ $('tg').onclick = (e) => {
   if (!b) return;
   const k = b.dataset.k;
   push();
+  if (b.dataset.x) {
+    dropExtra(pick ?? 0, b.dataset.x);
+    return go();
+  }
   const n = pick ?? 0,
     d = editN(n);
   if (k === 'off') d.off = !d.off;
@@ -3471,13 +3498,6 @@ function addForm() {
   $('adok').textContent = af.i || af.other ? 'จดเลย' : 'เลือกของก่อน';
 }
 $('more').onclick = () => openAdd();
-$('xt').onclick = (e) => {
-  const b = e.target.closest('button');
-  if (!b) return;
-  push();
-  dropExtra(0, b.dataset.x);
-  go();
-};
 $('add').addEventListener('input', addForm);
 $('add').addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && e.target.matches('input')) e.target.blur();
