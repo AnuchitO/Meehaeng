@@ -27,6 +27,7 @@ import {
   uses,
 } from './catalog.js';
 import { COMMON, MAC, RDI, sum, times } from './food.js';
+import { lock, store } from './lock.js';
 import { FOOD, GAPS, WHEN, activeOn, dosesOn, esc, hhmm, planDay, tabOf, timeOf, waitUntil } from './meds.js';
 import { SYNC } from './config.js';
 import { pretty, readCode } from './crypto.js';
@@ -64,12 +65,12 @@ const ago = (n) => {
 };
 let s = { start: key(), days: {}, stock: {}, draft: '', log: [] };
 try {
-  const o = JSON.parse(localStorage.getItem('imm1'));
+  const o = JSON.parse(store.getItem('imm1'));
   if (o && o.days) s = { ...s, ...o };
 } catch {}
 const save = () => {
   try {
-    localStorage.setItem('imm1', JSON.stringify(s));
+    store.setItem('imm1', JSON.stringify(s));
   } catch {}
   syncSoon();
   bellSoon();
@@ -2619,15 +2620,15 @@ const sync = createSync(
   {
     load: () => {
       try {
-        return JSON.parse(localStorage.getItem(SKEY));
+        return JSON.parse(store.getItem(SKEY));
       } catch {
         return null;
       }
     },
     store: (v) => {
       try {
-        if (v) localStorage.setItem(SKEY, JSON.stringify(v));
-        else localStorage.removeItem(SKEY);
+        if (v) store.setItem(SKEY, JSON.stringify(v));
+        else store.removeItem(SKEY);
       } catch {}
     },
   },
@@ -2656,7 +2657,7 @@ const sync = createSync(
       rebase(old, shared(s));
       lastN = lastOk = null;
       try {
-        localStorage.setItem('imm1', JSON.stringify(s));
+        store.setItem('imm1', JSON.stringify(s));
       } catch {}
       render();
       bellSoon();
@@ -2680,15 +2681,15 @@ let gOn = false,
   gFile = null;
 const kept = (k) => {
   try {
-    return !!sync.code && JSON.parse(localStorage.getItem(GKEY))?.[k] === sync.code;
+    return !!sync.code && JSON.parse(store.getItem(GKEY))?.[k] === sync.code;
   } catch {
     return false;
   }
 };
 const keepMark = (k) => {
   try {
-    const o = JSON.parse(localStorage.getItem(GKEY)) || {};
-    localStorage.setItem(GKEY, JSON.stringify({ ...o, [k]: sync.code }));
+    const o = JSON.parse(store.getItem(GKEY)) || {};
+    store.setItem(GKEY, JSON.stringify({ ...o, [k]: sync.code }));
   } catch {}
   sync.markSeen();
 };
@@ -2700,6 +2701,7 @@ function codeDot() {
 }
 function syncView() {
   if (!SYNC) return;
+  if (!lkBusy) lockView();
   codeDot();
   const on = sync.on,
     joining = syOpen === 'join',
@@ -2786,6 +2788,112 @@ async function useDrive(f) {
     snackNow('กู้ข้อมูลไม่สำเร็จ ตรวจเน็ตแล้วลองใหม่');
   }
 }
+// ล็อกแอปด้วย passkey: เปลี่ยนรหัส > เก็บรหัส > สร้าง passkey > ทดสอบ แล้วจึงเข้ารหัสข้อมูลในเครื่อง
+let lkStep = '',
+  lkCan = null,
+  lkSaid = '',
+  lkBusy = false;
+const LKS = 'imm1-lockset';
+const lkGo = (step) => {
+  lkStep = step;
+  // เก็บรหัสใน 1Password แล้วหน้าจะโหลดใหม่ ให้กลับมาทำต่อได้
+  try {
+    if (step) sessionStorage.setItem(LKS, step);
+    else sessionStorage.removeItem(LKS);
+  } catch {}
+};
+const lkb = (k, t, go = '') =>
+  `<button class="${go || 'pill'}" id="lk-${k}" data-lk="${k}" ${lkBusy ? 'disabled' : ''}>${t}</button>`;
+function lockView() {
+  const saved = kept('p') || kept('g');
+  if (lkStep === 'save' && saved) lkGo('key');
+  const no = lkb('back', 'ยกเลิก');
+  const [t, b] = lock.on
+    ? [
+        'เปิดใช้อยู่ ข้อมูลและรหัส sync ในเครื่องนี้ถูกเข้ารหัส ล็อกเองเมื่อปิดแอปหรือไม่ได้ใช้ 5 นาที',
+        lkb('now', 'ล็อกตอนนี้') + lkb('off', 'ปิดการล็อก'),
+      ]
+    : lkCan === false
+      ? ['เบราว์เซอร์นี้ยังใช้ passkey ล็อกข้อมูลไม่ได้ ต้องเป็น iOS 18.4, macOS 15 หรือ Chrome บน Android ขึ้นไป', '']
+      : !sync.on
+        ? ['ต้องเปิด sync ก่อน เพราะถ้า passkey หาย จะใช้รหัส sync เปิดแทน', '']
+        : {
+            code: [
+              'ขั้น 1 จาก 4: เปลี่ยนรหัส sync เผื่อรหัสเดิมเคยหลุด เครื่องอื่นต้องใส่รหัสใหม่หนึ่งครั้ง',
+              lkb('rotate', 'เปลี่ยนรหัสแล้วไปต่อ', 'go') + lkb('same', 'ใช้รหัสเดิม') + no,
+            ],
+            save: [
+              'ขั้น 2 จาก 4: เก็บรหัส sync ไว้ในแอปรหัสผ่านก่อน ถ้า passkey หาย รหัสนี้คือทางเดียวที่เปิดข้อมูลในเครื่องได้',
+              lkb('pass', 'เก็บในแอปรหัสผ่าน', 'go') + lkb('copy', 'คัดลอกรหัส') + lkb('saved', 'เก็บไว้แล้ว') + no,
+            ],
+            key: [
+              'ขั้น 3 จาก 4: สร้าง passkey ด้วย Face ID, Touch ID หรือลายนิ้วมือ ยังไม่มีอะไรเปลี่ยนในขั้นนี้',
+              lkb('key', 'สร้าง passkey', 'go') + no,
+            ],
+            check: [
+              'ขั้น 4 จาก 4: ใช้ passkey อีกครั้ง เพื่อพิสูจน์ว่าเปิดกลับได้จริงก่อนล็อก',
+              lkb('check', 'ทดสอบแล้วเปิดล็อก', 'go') + no,
+            ],
+          }[lkStep] || [
+            'คนที่หยิบเครื่องที่เปิดค้างไว้ หรือคัดลอกไฟล์ของเบราว์เซอร์ไป จะเปิดข้อมูลไม่ได้',
+            lkb('start', 'ตั้งล็อกด้วย Face ID หรือลายนิ้วมือ'),
+          ];
+  $('lkt').textContent = t;
+  $('lks2').textContent = lkSaid;
+  $('lkd').innerHTML = b;
+}
+const lkFail = (e) =>
+  e.message === 'noprf'
+    ? 'แอปรหัสผ่านที่เลือกยังใช้ล็อกข้อมูลไม่ได้ ลบ passkey ที่เพิ่งสร้างได้เลย แล้วลองเก็บที่อื่น เช่น Apple Passwords หรือ Google Password Manager'
+    : e.name === 'NotAllowedError'
+      ? 'ยกเลิกแล้ว ยังไม่มีอะไรเปลี่ยน'
+      : 'ทำไม่สำเร็จ ข้อมูลยังอยู่ครบ ลองใหม่อีกครั้ง';
+$('lkd').onclick = async (e) => {
+  const k = e.target.closest('button')?.dataset.lk;
+  if (!k || lkBusy) return;
+  lkSaid = '';
+  const run = async (fn, next) => {
+    lkBusy = true;
+    lockView();
+    try {
+      await fn();
+      if (next != null) lkGo(next);
+      return true;
+    } catch (x) {
+      lkSaid = lkFail(x);
+      // passkey ที่ใช้ไม่ได้ ต้องสร้างใหม่
+      if (x.message === 'noprf' || x.message === 'not ready') lkGo('key');
+    } finally {
+      lkBusy = false;
+    }
+  };
+  if (k === 'start') lkGo('code');
+  if (k === 'back') lkGo('');
+  if (k === 'same') lkGo('save');
+  if (k === 'rotate') await run(() => sync.rotate(), 'save');
+  if (k === 'copy') return syncDo('copy');
+  if (k === 'pass') {
+    await syncDo('pass');
+    return $('sy').scrollIntoView({ block: 'center' });
+  }
+  if (k === 'saved') {
+    keepMark('p');
+    lkGo('key');
+  }
+  if (k === 'key') {
+    const d = new Date().toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: '2-digit' });
+    await run(() => lock.create(`Meehaeng ${s.name || 'ล็อกแอป'} ${d}`), 'check');
+  }
+  if (k === 'check' && (await run(() => lock.enable(), ''))) snackNow('ล็อกแล้ว ครั้งหน้าที่เปิดแอปจะถามก่อน');
+  if (k === 'now') return lock.now();
+  if (k === 'off' && (await run(() => lock.disable()))) snackNow('ปิดการล็อกแล้ว ข้อมูลยังอยู่ครบ');
+  lockView();
+  syncView();
+};
+lock.can().then((ok) => {
+  lkCan = ok;
+  if (page === 'me') lockView();
+});
 // กลับมาจากหน้า Google
 async function backFromGoogle() {
   show('me');
@@ -2841,6 +2949,7 @@ async function syncDo(k) {
     keepMark('p');
     syOpen = '';
     snackNow('เยี่ยม เครื่องหายก็กู้ข้อมูลได้แล้ว');
+    if (lkStep) $('lkb').scrollIntoView({ block: 'center' });
   }
   if (k === 'pass') {
     syOpen = k;
@@ -4332,6 +4441,8 @@ try {
   if (sessionStorage.getItem('imm1-pass')) {
     sessionStorage.removeItem('imm1-pass');
     syOpen = 'passed';
+    const step = sessionStorage.getItem(LKS);
+    if (step && !lock.on) lkGo(step);
     show('me');
     $('sy').scrollIntoView({ block: 'center' });
   }
@@ -4385,7 +4496,7 @@ try {
 const at = APP.deployed && new Date(APP.deployed);
 $('ver2').textContent =
   `เวอร์ชัน ${APP.version}${at ? ` · deploy ${at.toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: 'numeric' })} ${at.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' })} น.` : ' · เครื่องพัฒนา'}${APP.commit ? ` · ${APP.commit}` : ''}`;
-if (!SYNC) $('sy').hidden = $('sy').previousElementSibling.hidden = true;
+if (!SYNC) for (const id of ['sy', 'lkb']) $(id).hidden = $(id).previousElementSibling.hidden = true;
 if (SYNC) codeDot();
 const syncTick = () => !document.hidden && sync.on && sync.now();
 syncTick();
@@ -4408,10 +4519,10 @@ bell
   .catch(() => {});
 
 // เปิดแอปไว้หลายหน้าต่างในเครื่องเดียวกัน ให้เห็นข้อมูลเดียวกันทันที
-addEventListener('storage', (e) => {
-  if (e.key !== 'imm1' || !e.newValue) return;
+store.onChange((k, text) => {
+  if (k !== 'imm1' || !text) return;
   try {
-    const o = JSON.parse(e.newValue),
+    const o = JSON.parse(text),
       old = shared(s);
     if (!clean(o)) return;
     s = { ...s, use: null, meds: {}, own: {}, ...o, draft: s.draft };

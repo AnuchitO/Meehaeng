@@ -12,6 +12,8 @@ const SHELL = [
   'js/google.js',
   'js/install.js',
   'js/label.js',
+  'js/lock.js',
+  'js/main.js',
   'js/meds.js',
   'js/parse.js',
   'js/push.js',

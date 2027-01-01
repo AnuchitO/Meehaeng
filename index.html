@@ -12,6 +12,7 @@
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="Meehaeng" />
     <link rel="stylesheet" href="css/app.css" />
+    <link rel="modulepreload" href="js/app.js" />
   </head>
   <body>
     <section id="stage" data-s="m">
@@ -301,6 +302,12 @@
           </form>
           <div id="syb"></div>
         </div>
+        <h3>ล็อกแอป</h3>
+        <div class="bx" id="lkb">
+          <p id="lkt"></p>
+          <p id="lks2" role="status"></p>
+          <div id="lkd"></div>
+        </div>
         <h3>ข้อมูลในแอป</h3>
         <details class="bk">
           <summary>สำรองหรือย้ายข้อมูล</summary>
@@ -540,6 +547,30 @@
       </div>
     </nav>
 
-    <script type="module" src="js/app.js"></script>
+    <section id="lk" hidden>
+      <div class="w">
+        <img src="icons/icon-192.png" width="96" height="96" alt="" />
+        <h1>Meehaeng ล็อกอยู่</h1>
+        <button class="go" id="lko">ปลดล็อก</button>
+        <p id="lks" role="status"></p>
+        <button class="pill" id="lkc">ใช้รหัส sync แทน</button>
+        <form id="lkf" action="/" method="post" hidden>
+          <input class="vh" name="username" autocomplete="username" tabindex="-1" aria-hidden="true" />
+          <label for="lki">รหัส sync ล่าสุดของเครื่องนี้</label>
+          <input
+            id="lki"
+            name="password"
+            type="password"
+            autocomplete="current-password"
+            autocapitalize="characters"
+            spellcheck="false"
+            enterkeyhint="go"
+          />
+          <button class="go">เปิดด้วยรหัส</button>
+        </form>
+      </div>
+    </section>
+
+    <script type="module" src="js/main.js"></script>
   </body>
 </html>

@@ -3212,3 +3212,82 @@ small.e-a {
 #mac .pill {
   margin-top: 10px;
 }
+
+/* ล็อกแอป */
+#lk {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  overflow: auto;
+  background: #a5e3d3;
+  display: flex;
+}
+#lk[hidden],
+#lk [hidden] {
+  display: none;
+}
+#lk .w {
+  margin: auto;
+  width: 100%;
+  max-width: 400px;
+  padding: 24px;
+  box-sizing: border-box;
+  text-align: center;
+}
+#lk h1 {
+  font-size: 28px;
+  margin: 16px 0;
+}
+#lk form {
+  text-align: left;
+  margin-top: 12px;
+}
+#lk input:not(.vh) {
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 52px;
+  margin-top: 6px;
+  padding: 0 16px;
+  border: 2px solid var(--ink);
+  border-radius: 16px;
+  background: #fff;
+  color: var(--ink);
+  font-size: 17px;
+}
+#lks:empty {
+  display: none;
+}
+body.locked > :not(#lk) {
+  display: none !important;
+}
+body.veil > * {
+  visibility: hidden;
+}
+#lkd {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+#lks:empty,
+#lks2:empty {
+  display: none;
+}
+#lks2 {
+  font-weight: 600;
+}
+#me #lkd .pill {
+  background: #a5e3d3;
+}
+#lkd .go {
+  margin-top: 0;
+}
+#lkb p {
+  margin: 4px 0 10px;
+}
+#lkc {
+  margin-top: 14px;
+}
+#lks {
+  margin: 14px 0 0;
+}
