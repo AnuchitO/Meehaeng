@@ -239,6 +239,22 @@ const dropExtra = (n, id) => {
   if (!Object.keys(d.x).length) delete d.x;
   if (!n && x.i) closePack(x.i);
 };
+// ที่จดของตัวนี้ไว้แล้วนอกแผนประจำวัน: ตัวไม่บังคับที่ติ๊กไว้ กับรายการกินเพิ่ม ใช้กันจดซ้ำ
+const loggedOf = (d, i) => [
+  ...Object.keys(d.t)
+    .filter((k) => k.slice(1) === i && !coreOf(d).includes(k))
+    .map((k) => ({ ref: 't' + k, s: k[0], n: I[i].u, t: d.t[k] })),
+  ...extras(d)
+    .filter(([, x]) => x.i === i)
+    .map(([id, x]) => ({ ref: 'x' + id, s: x.s, n: x.n, t: x.t })),
+];
+// ย้ายช่วงเวลา: เป็นครั้งเดิม ของเหลือจึงไม่ถูกหักเพิ่ม
+const moveLog = (n, i, from, to) => {
+  const d = editN(n);
+  if (from.ref[0] === 't') delete d.t[from.ref.slice(1)];
+  else delete d.x[from.ref.slice(1)];
+  (d.x ??= {})['e' + Date.now().toString(36) + 'm'] = { i, n: from.n, s: to, t: from.t };
+};
 const extraName = (x) => (x.i ? I[x.i].n : x.o);
 const extraSub = (x) => (x.i ? `${half(x.n)} ${I[x.i].unit}` : x.p ? `โปรตีน ${x.p} กรัม` : '');
 // จดหรือเอาออก 1 ครั้ง ทุกหน้าเรียกตัวนี้ n = กี่วันก่อน, k = 'mdx' หรือ 'รหัสยา:m'
@@ -1861,23 +1877,36 @@ function note(raw) {
     if (r.all) S[cur].core.filter((i) => !r.no.includes(i)).forEach((i) => take(cur, i));
     let zn = false;
     const more = /เพิ่ม|อีก/.test(raw);
+    // นอกชุดหลักทั้งหมด: บอกชื่อที่จด ไม่ต้องสรุปความคืบหน้าของชุด
+    const added = [];
+    let side = 0;
     r.yes.forEach((i) => {
       if (i === 'z' && zinc() >= 3) zn = true;
       const k = cur + i,
         plan = S[cur].all.includes(i);
       // ของนอกแผนของช่วงนี้ หรือบอกว่ากินเพิ่ม ให้จดเป็นรายการเพิ่ม
-      if (more && (!plan || d.t[k])) addExtra(0, { i, n: I[i].u, s: cur });
-      else if (!plan && !I[i].per) addExtra(0, { i, n: I[i].u, s: cur });
-      else take(home(i), i);
+      const old = I[i].per || more ? [] : loggedOf(d, i);
+      if (old.length) {
+        out.push(`${I[i].n} วันนี้จดไว้แล้ว ช่วง${S[old[0].s].n} ไม่นับซ้ำ ถ้ากินอีกพิมพ์ว่า กิน ${I[i].n} เพิ่ม`);
+        side++;
+        return;
+      }
+      if ((more && (!plan || d.t[k])) || (!plan && !I[i].per)) {
+        addExtra(0, { i, n: I[i].u, s: cur });
+        added.push(i);
+        side++;
+      } else take(home(i), i);
     });
     r.no.forEach((i) => d.t[home(i) + i] && untake(home(i) + i));
     const q = S[cur],
       rest = q.core.filter((i) => !d.t[cur + i]);
-    out.push(
-      q.core.length
-        ? `จดแล้ว ชุด${q.n} ${q.core.length - rest.length}/${q.core.length}${rest.length ? ' เหลือ ' + names(rest) : ' ครบ'}`
-        : 'จดแล้ว',
-    );
+    if (added.length) out.push(`จดแล้ว ${names(added)} ${q.n} (กินเพิ่ม)`);
+    if (r.all || r.no.length || side < r.yes.length)
+      out.push(
+        q.core.length
+          ? `จดแล้ว ชุด${q.n} ${q.core.length - rest.length}/${q.core.length}${rest.length ? ' เหลือ ' + names(rest) : ' ครบ'}`
+          : 'จดแล้ว',
+      );
     if (zn) out.push('Zinc ครบ 3 ครั้งใน 7 วันแล้ว พักก่อนนะ');
     if (wait) out.push(`ระวัง ${wait.med.n} ตั้งไว้ให้เว้นถึง ${clockOf(wait.until)}`);
     // บอกว่ากินครบ ไม่ได้แปลว่ากินยาด้วย
@@ -3467,16 +3496,24 @@ function addForm() {
   $('ad-s').innerHTML = Object.entries(S)
     .map(([k, q]) => chip('s', k, q.n, af.s === k))
     .join('');
-  const ks = pending();
-  if (af.swap && !ks.includes(af.swap)) af.swap = '';
-  $('adw').hidden = !ks.length;
+  const ks = pending(),
+    was0 = af.i ? loggedOf(d, af.i) : [],
+    mv = was0.filter((x) => x.s !== af.s);
+  if (af.swap && !ks.includes(af.swap) && !mv.some((x) => 'mv' + x.ref === af.swap)) af.swap = '';
+  $('adw').hidden = !ks.length && !mv.length;
   $('ad-w').innerHTML =
     ks
       .map((k) => chip('w', k, k[0] === af.s ? `ของช่วง${S[k[0]].n}ในแผน` : `กินแทนช่วง${S[k[0]].n}`, af.swap === k))
-      .join('') + chip('w', '', 'เพิ่มจากแผน', !af.swap);
+      .join('') +
+    mv.map((x) => chip('w', 'mv' + x.ref, `ย้ายจากช่วง${S[x.s].n}มา`, af.swap === 'mv' + x.ref)).join('') +
+    chip('w', '', was0.length ? 'กินอีกครั้ง' : 'เพิ่มจากแผน', !af.swap);
   $('adq').hidden = !af.i || !!af.swap;
   $('adn').textContent = x ? `${half(af.q)} ${x.unit}` : '';
   const out = [];
+  if (was0.length)
+    out.push(
+      `${af.n ? 'วันนั้น' : 'วันนี้'}จดไว้แล้ว ${was0.map((w) => `${S[w.s].n} ${half(w.n)} ${x.unit}`).join(', ')} ${af.swap.startsWith('mv') ? 'จะย้ายมา ไม่หักของเพิ่ม' : 'ถ้ากดจดจะนับเพิ่มอีกครั้ง'}`,
+    );
   if (x && !af.swap) {
     // การ์ดที่มากับช้อน ออล แพลนท์: ½ = 9, 1 = 17, 1½ = 26, 2 = 35 กรัม
     const pro = ((NU[af.i]?.pro || 0) * af.q) / x.u;
@@ -3517,7 +3554,9 @@ $('add').onclick = (e) => {
   }
   if (b.id === 'adok') {
     push();
-    if (af.swap) setDose(af.n, af.swap, true);
+    const from = af.swap.startsWith('mv') && loggedOf(day(key(ago(af.n))), af.i).find((x) => 'mv' + x.ref === af.swap);
+    if (from) moveLog(af.n, af.i, from, af.s);
+    else if (af.swap) setDose(af.n, af.swap, true);
     else if (af.i) addExtra(af.n, { i: af.i, n: af.q, s: af.s });
     else
       addExtra(af.n, {
@@ -3545,7 +3584,12 @@ $('add').onclick = (e) => {
   if (g === 's') af.s = v;
   if (g === 'w') af.swap = v;
   // ช่วงนี้ในแผนยังไม่ได้จด แปลว่าน่าจะหมายถึงอันนั้น
-  if (g === 'i' || g === 's') af.swap = pending().find((k) => k === af.s + af.i) || '';
+  if (g === 'i' || g === 's') {
+    af.swap = pending().find((k) => k === af.s + af.i) || '';
+    // ตัวไม่บังคับที่จดไว้แล้วช่วงอื่น ส่วนใหญ่คือครั้งเดียวกัน
+    const old = af.i && !I[af.i].per ? loggedOf(day(key(ago(af.n))), af.i) : [];
+    if (old.length && !old.some((x) => x.s === af.s)) af.swap = 'mv' + old[0].ref;
+  }
   if (g === 'q') {
     const one = stepOf(I[af.i].unit);
     af.q = Math.max(one, Math.min(50, af.q + v * one));
