@@ -140,6 +140,10 @@
             </div>
             <h3>โปรตีน</h3>
             <div id="pro"></div>
+            <div id="macw">
+              <h3>จากของกินที่จดเพิ่ม</h3>
+              <div id="mac"></div>
+            </div>
             <h3>กินอะไรไปเท่าไร</h3>
             <div class="nl" id="np"></div>
             <details id="okd">
@@ -148,8 +152,9 @@
             </details>
           </div>
           <p class="dim">
-            นับเฉพาะอาหารเสริม ไม่รวมอาหาร “ยังน้อย” จึงไม่ได้แปลว่าร่างกายขาด ปริมาณอ่านจากหน้าสินค้า Amway ไทย 30 ธ.ค. 2569
-            เทียบเกณฑ์สหรัฐสำหรับผู้ชาย 31–50 ปี (ค่าของไทยอาจต่างเล็กน้อย)
+            นับอาหารเสริมกับของกินที่จดเพิ่มและมีข้อมูล ไม่รวมข้าวกับมื้ออาหารปกติ “ยังน้อย” จึงไม่ได้แปลว่าร่างกายขาด
+            ของสดอย่างไข่หรือผลไม้เป็นค่าเฉลี่ย ปริมาณอ่านจากหน้าสินค้า Amway ไทย 30 ธ.ค. 2569 เทียบเกณฑ์สหรัฐสำหรับผู้ชาย 31–50 ปี
+            (ค่าของไทยอาจต่างเล็กน้อย)
           </p>
           <p class="dim">เป็นข้อมูลเบื้องต้น ไม่ใช่คำวินิจฉัย ถ้ามีโรคประจำตัวหรือกินยาอยู่ ถามเภสัชกรก่อน</p>
         </div>
@@ -383,16 +388,28 @@
           <label for="ad-o">กินอะไร</label>
           <input id="ad-o" maxlength="30" autocomplete="off" enterkeyhint="done" placeholder="เช่น ทูน่ากระป๋อง" />
           <div class="ch" id="adr"></div>
-          <label for="ad-p">โปรตีนกี่กรัม</label>
-          <input
-            id="ad-p"
-            type="number"
-            inputmode="numeric"
-            min="0"
-            max="200"
-            enterkeyhint="done"
-            placeholder="ไม่รู้ เว้นว่างได้"
-          />
+          <div id="adm">
+            <label for="ad-p">โปรตีนกี่กรัม</label>
+            <input
+              id="ad-p"
+              type="number"
+              inputmode="numeric"
+              min="0"
+              max="200"
+              enterkeyhint="done"
+              placeholder="ไม่รู้ เว้นว่างได้"
+            />
+            <label for="ad-c">พลังงานกี่กิโลแคลอรี</label>
+            <input
+              id="ad-c"
+              type="number"
+              inputmode="numeric"
+              min="0"
+              max="5000"
+              enterkeyhint="done"
+              placeholder="ไม่รู้ เว้นว่างได้"
+            />
+          </div>
         </div>
         <h3>กินตอนไหน</h3>
         <div class="ch" id="ad-s"></div>
@@ -436,6 +453,10 @@
         <label for="ow-u">กินครั้งละกี่<span class="owu"></span></label>
         <input id="ow-u" type="number" inputmode="decimal" step="any" min="0" max="5000" enterkeyhint="done" />
         <div id="owg" hidden>
+          <label class="pill" id="owl"
+            ><input id="ow-f" type="file" accept="image/*" multiple />ถ่ายฉลากโภชนาการ เติมให้เอง</label
+          >
+          <p id="owr" role="status"></p>
           <label for="ow-g">กินครั้งหนึ่งได้โปรตีนกี่กรัม</label>
           <input
             id="ow-g"
@@ -447,6 +468,11 @@
             enterkeyhint="done"
             placeholder="ดูที่ฉลาก ไม่รู้เว้นว่างได้"
           />
+          <div id="owgn"></div>
+          <details id="owv">
+            <summary>วิตามินและแร่ธาตุ (% บนฉลาก)</summary>
+            <div id="owgv"></div>
+          </details>
         </div>
         <label for="ow-b" id="owbl"></label>
         <input

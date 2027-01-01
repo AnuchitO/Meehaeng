@@ -8,6 +8,7 @@ const SHELL = [
   'js/catalog.js',
   'js/config.js',
   'js/crypto.js',
+  'js/food.js',
   'js/google.js',
   'js/install.js',
   'js/label.js',

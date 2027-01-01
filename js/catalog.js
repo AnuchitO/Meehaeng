@@ -1,3 +1,5 @@
+import { cleanNu } from './food.js';
+
 // รายการอาหารเสริมที่แอปรู้จัก และช่วงเวลาที่กิน
 // mix = น้ำที่ใช้ผสมต่อ 1 ครั้ง ตามหน้าสินค้าของ Amway ประเทศไทย (ตรวจ 1 ม.ค. 2570)
 // eat = กินกับข้าวยังไง: n กินได้เลย, w พร้อมข้าว, a หลังข้าว, tip = รายละเอียดเพิ่ม (ตรวจ 1 ม.ค. 2570)
@@ -202,6 +204,8 @@ export function cleanOwn(all) {
       out[id].f = 1;
       const pro = round2(Math.min(200, Math.max(0, +o.pro || 0)));
       if (pro) out[id].pro = pro;
+      const nu = cleanNu(o.nu);
+      if (nu) out[id].nu = nu;
     }
     const ml = !o.f && MIXED.includes(unit) && whole(o.ml, 1, 3000);
     if (ml) out[id].ml = ml;

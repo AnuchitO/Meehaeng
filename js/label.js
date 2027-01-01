@@ -1,5 +1,6 @@
 // จับคู่คำที่อ่านได้จากฉลากกับรายการที่แอปรู้จัก
 // รับ words: [{ text, h }] โดย h คือความสูงตัวอักษร ใช้แยกชื่อสินค้าออกจากส่วนผสมตัวเล็ก
+import { RDI } from './food.js';
 
 const clean = (t) =>
   t
@@ -147,6 +148,51 @@ export function readLabel(words) {
 
 // ฉลากโภชนาการ รับทีละบรรทัด ตัวอ่านไทยอ่านคำเพี้ยนบ่อยแต่อ่านเลขได้ดี
 // โปรตีนที่อ่านคำไม่ออก จึงยืนยันด้วยพลังงาน: โปรตีน×4 + ไขมัน×9 + คาร์บ×4 ต้องใกล้เคียงที่ฉลากบอก
+// วิตามินท้ายฉลากบอกเป็น % ตัวอักษรที่ตัวอ่านสับสนกันบ่อยให้ถือเป็นตัวเดียวกันก่อนเทียบชื่อ
+const alike = (t) =>
+  t
+    .replace(/[^ก-๎]/g, '')
+    .replace(/[\u0e48-\u0e4c]/g, '')
+    .replace(/[ีึื]/g, 'ิ')
+    .replace(/[บปมณ]/g, 'น')
+    .replace(/[ชธ]/g, 'ซ')
+    .replace(/[โใ]/g, 'ไ')
+    .replace(/ฮ/g, 'อ');
+const VIT = Object.entries({
+  ไนอะซิน: 'ni',
+  ซีลีเนียม: 'se',
+  แคลเซียม: 'ca',
+  ธาตุเหล็ก: 'fe',
+  เหล็ก: 'fe',
+  สังกะสี: 'zn',
+  แมกนีเซียม: 'mg',
+  ไอโอดีน: 'io',
+  โฟเลต: 'fo',
+  กรดโฟลิก: 'fo',
+  ไบโอติน: 'bi',
+  โพแทสเซียม: '',
+  ฟอสฟอรัส: '',
+}).map(([n, k]) => [alike(n), k]);
+const pct = (t) => (t.length === 3 && +t > 200 ? +t.slice(0, 2) : +t); // "45%" มักอ่านเป็น 455
+const LETTER = { เอ: 'va', ซี: 'vc', ดี: 'vd', อี: 've' };
+function vitamins(L) {
+  const out = {};
+  for (const line of L) {
+    // วิตามินต่างกันแค่ตัวท้าย จึงต้องอ่านตัวท้ายได้ตรง แล้วตัดออกก่อนเทียบแร่ธาตุ
+    const t = line
+      .replace(/\S*[บป][ีิ]\s*(12|1|2|6)\s+(\d{1,3})\s*%?/g, (_, b, v) => ((out['b' + b] ??= pct(v)), ' | '))
+      .replace(/\S*ตามิ\S?\s*(เอ|ซี|ดี|อี|เค)\s*(\d{1,3})\s*%?/g, (_, n, v) => {
+        if (LETTER[n]) out[LETTER[n]] ??= pct(v);
+        return ' | ';
+      });
+    for (const m of t.matchAll(/([ก-๎][ก-๎\s]{2,16}?)\s*(\d{1,3})(?![\d.]|\s*[กม])/g)) {
+      const a = alike(m[1]);
+      const [d, , k] = VIT.map(([n, key]) => [distance(a, n) / n.length, n, key]).sort((x, y) => x[0] - y[0])[0];
+      if (d <= 0.25 && k && +m[2] > 1) out[k] ??= pct(m[2]);
+    }
+  }
+  return out;
+}
 const PANEL = /ชนาการ|แคล|ไขมัน|คอเลส|โซเดีย|ผลิตโดย|ผลิตและ|บริโภค|จํากัด|nutrition|calories/i;
 const THAI_UNIT = [
   [/กระ[ปบ]/, 'กระป๋อง'],
@@ -178,11 +224,28 @@ export function readFacts(lines) {
   const carb = /กว\S{1,3}\s*1\s*ก/.test(all)
     ? 0.5
     : num(/คาร[^\d|]{3,40}(\d+(?:\.\d+)?)\s*ก/) || num(/carb\D{0,14}(\d+)\s*g/i) || 0;
+  const sug = [/ตาล\S*\s*(\d+(?:\.\d+)?)\s*ก/, /sugars?\D{0,4}(\d+(?:\.\d+)?)\s*g/i].map(num).find((x) => x >= 0);
+  // อ่านคำว่าโซเดียมไม่ออก ใช้ % ที่อยู่ถัดจากน้ำตาล (100% = 2,000 มก.) ซึ่งตามด้วยโพแทสเซียมเสมอ
+  let na = num(/[ไโใ][ซชธ]เด\S*\s*(\d+)\s*[มบ]/) || num(/sodium\D{0,4}(\d+)\s*mg/i);
+  const at = L.findIndex((t) => /ตาล/.test(t));
+  if (!na && at >= 0) {
+    const p = L.slice(at + 1).findIndex((t) => /^\d{1,2}\s*%/.test(t)),
+      next = L.slice(at + 2 + p).find((t) => /\d/.test(t));
+    if (p >= 0 && /^\d{2,4}\s*[บมเ]/.test(next || '')) na = parseInt(L[at + 1 + p], 10) * 20;
+  }
   const fits = (p) => Math.abs(p * 4 + fat * 9 + carb * 4 - kcal) <= Math.max(8, kcal * 0.1);
   const named = num(/protein\D{0,6}(\d+(?:\.\d+)?)\s*g/i) || num(/[ปบ]ร[ตด]ีน\s*(\d+(?:\.\d+)?)\s*ก/);
   const alone = L.map((t) => +(/^(\d+(?:\.\d+)?)\s*ก\.?$/.exec(t)?.[1] ?? NaN)).filter((p) => p && kcal && fits(p));
   const pro = named <= 100 && !(named * 4 > kcal * 1.15) ? named : alone[0];
   if (pro) out.pro = pro;
+  const nu = {};
+  if (kcal) nu.kc = kcal;
+  // ไขมันกับคาร์บเชื่อได้เมื่อรวมกับโปรตีนแล้วตรงกับพลังงาน
+  if (pro && kcal && fits(pro)) Object.assign(nu, { fat, carb: carb === 0.5 ? 0 : carb });
+  if (sug >= 0 && sug <= (carb || 300)) nu.sug = sug;
+  if (na) nu.na = na;
+  for (const [k, v] of Object.entries(vitamins(L))) if (RDI[k]) nu[k] = Math.round(RDI[k] * v) / 100;
+  if (out.panel && Object.keys(nu).length) out.nu = nu;
   return out;
 }
 
@@ -193,6 +256,7 @@ export function gather(reads) {
   let loose = {};
   const fill = (x, f) => {
     if (f.pro && !x.pro) x.pro = f.pro;
+    if (f.nu) x.nu = { ...f.nu, ...x.nu };
     if (f.unit && !x.read) Object.assign(x, { unit: f.unit, read: 1 });
     if (f.panel || f.pro) x.f = x.f || 1;
   };
@@ -206,10 +270,17 @@ export function gather(reads) {
     } else if (facts.panel || facts.pro || facts.unit) {
       const last = out.findLast((x) => x.f);
       if (last) fill(last, facts);
-      else loose = { ...loose, ...facts };
+      else loose = { ...loose, ...facts, ...((loose.nu || facts.nu) && { nu: { ...facts.nu, ...loose.nu } }) };
     }
   }
   if (loose.panel && !out.some((x) => x.f))
-    out.push({ n: '', unit: loose.unit || 'ชิ้น', box: 1, f: 1, ...(loose.pro && { pro: loose.pro }) });
+    out.push({
+      n: '',
+      unit: loose.unit || 'ชิ้น',
+      box: 1,
+      f: 1,
+      ...(loose.pro && { pro: loose.pro }),
+      ...(loose.nu && { nu: loose.nu }),
+    });
   return out.map(({ read, ...x }) => (x.f ? { ...x, box: 1 } : x));
 }

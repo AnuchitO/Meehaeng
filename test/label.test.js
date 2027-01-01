@@ -72,17 +72,36 @@ test('ของกิน: ได้ชื่อ หน่วย และโป�
     '90 ก็ ใแคล8รี คาร์โบโฮเครตกิ๊งหมด บ๊อะกว่า 1 ก. 05:',
     '- วพทลั 7 2.000 กิโลแคลอรี',
   ]);
-  assert.equal(facts.pro, 14);
+  const nu = { kc: 90, fat: 3.5, carb: 0 };
+  assert.deepEqual([facts.pro, facts.nu], [14, nu]);
   for (const order of [
     [{ name }, { facts }],
     [{ facts }, { name }],
   ])
-    assert.deepEqual(gather(order), [{ ...name, pro: 14 }]);
-  assert.deepEqual(gather([{ facts }]), [{ n: '', unit: 'ชิ้น', box: 1, f: 1, pro: 14 }]);
+    assert.deepEqual(gather(order), [{ ...name, pro: 14, nu }]);
+  assert.deepEqual(gather([{ facts }]), [{ n: '', unit: 'ชิ้น', box: 1, f: 1, pro: 14, nu }]);
 });
 
 test('เลขที่ไม่ลงตัวกับพลังงาน ไม่เดาเป็นโปรตีน', () => {
   assert.equal(readFacts(['พลังงาน 90 กิโลแคลอรี', 'ไขมันทั้งหมด 3.5 ก.', '56 ก.']).pro, undefined);
   assert.equal(readFacts(['Calories 210', 'Total Fat 9 g', 'Protein 20 g']).pro, 20);
   assert.equal(readFacts(['ของดี ราคาถูก']).panel, false);
+});
+
+test('ฉลากไทย: ได้น้ำตาล โซเดียม และวิตามินเป็นปริมาณจริง', () => {
+  const f = readFacts(
+    'ไขบมันทั้งหมด 3.5 ก. | 5% | 14 ก. | 90 กิไลแคลร็ คาร | คาร์โบโฮเครตทั้งหมด นอยกว่า 1 ก. 0ร | น้าตาลทังหมด 0 ก. | วากคาาวมด้องการตลิงงานวันละ 2.000 กิโลยจลอรี | 7% | 120 บก. | วิตามินบี12 70% โบอฮะซิบ 455 | ซิลิเบียม 90*'.split(
+      ' | ',
+    ),
+  );
+  assert.deepEqual(f.nu, { kc: 90, fat: 3.5, carb: 0, sug: 0, na: 140, b12: 1.68, ni: 6.75, se: 54 });
+  assert.deepEqual(readFacts(['ข้อมูลโภชนาการ', 'วิตามินซี 20% วิตามินดี 15% แคลเซียม 30%']).nu, {
+    vc: 20,
+    vd: 2.25,
+    ca: 300,
+  });
+  assert.equal(
+    readFacts(['Calories 210', 'Total Fat 9 g', 'Total Carbohydrate 12 g', 'Sugars 3 g', 'Protein 20 g']).nu.sug,
+    3,
+  );
 });

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CORE, I, S, cleanOwn, setOwn, setUsed } from '../js/catalog.js';
+import { COMMON, cleanNu, sum, times } from '../js/food.js';
 import { parse } from '../js/parse.js';
 import { clean, merge } from '../js/state.js';
 
@@ -95,4 +96,16 @@ test('ของกิน: ไม่อยู่ในแผนประจำว
   assert.deepEqual([I.x1.pk, I.x1.per, I.x2.pk, I.x4.pk], ['กระป๋อง', 0, 'ขวด', 'แพ็ก']);
   assert.deepEqual(cleanOwn({ x1: { ...tuna, unit: 'เม็ด', u: 1.5 } }), {});
   reset();
+});
+
+test('สารอาหารของของกิน: ตรวจก่อนเก็บ ไม่หายตอน sync และคูณตามที่กิน', () => {
+  const nu = { kc: 90, fat: 3.5, carb: 0, na: 140, b12: 1.68 };
+  const f = { n: 'Tuna', u: 1, unit: 'กระป๋อง', f: 1, pro: 14, box: 1, nu };
+  const o = mk({
+    own: { x1: f, x2: { ...f, nu: { kc: -1, fat: 'x', na: 1e9, hack: 5, b12: '<b>' } } },
+    days: { [D]: { t: {}, x: { e1: { o: 'ไข่ต้ม', p: 6, nu: { kc: 78 }, s: 'm', t: 5 } } } },
+  });
+  assert.deepEqual([o.own.x1.nu, o.own.x2.nu, o.days[D].x.e1.nu], [nu, undefined, { kc: 78 }]);
+  assert.deepEqual(sum([times(nu, 2), { kc: 78 }]), { kc: 258, fat: 7, carb: 0, na: 280, b12: 3.36 });
+  for (const c of COMMON) assert.deepEqual(cleanNu(c.nu), c.nu, c.n);
 });

@@ -3119,3 +3119,96 @@ small.e-a {
 #owg label {
   display: block;
 }
+
+/* สารอาหารของของกิน */
+#owl {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  margin: 14px 0 0;
+  cursor: pointer;
+}
+#owl input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  cursor: pointer;
+}
+#owr:empty {
+  display: none;
+}
+#owgn,
+#owgv {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 12px;
+}
+#owg #owgn label,
+#owg #owgv label {
+  display: block;
+  min-width: 0;
+}
+#owgn small,
+#owgv small {
+  margin-left: 6px;
+  font:
+    14px/1.3 'Noto Sans Thai',
+    sans-serif;
+}
+#owv {
+  margin-top: 16px;
+}
+#adm[hidden],
+#macw[hidden] {
+  display: none;
+}
+#adm label {
+  display: block;
+}
+.mac {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: baseline;
+  gap: 4px 12px;
+  padding: 8px 0;
+}
+.mac b {
+  font-weight: 500;
+}
+.mac span {
+  text-align: right;
+}
+.mac strong {
+  font-size: 20px;
+}
+.mac > i {
+  grid-column: 1 / -1;
+  height: 10px;
+  border-radius: 99px;
+  background: #dfe5ea;
+  overflow: hidden;
+}
+.mac em {
+  display: block;
+  height: 100%;
+  border-radius: 99px;
+  background: #2f9e78;
+}
+.mac.over em {
+  background: #f0644a;
+}
+#mac .src svg {
+  width: 22px;
+  height: 22px;
+}
+
+#owgn input,
+#owgv input {
+  margin-top: 6px;
+}
+#mac .pill {
+  margin-top: 10px;
+}

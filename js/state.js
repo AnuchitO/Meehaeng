@@ -1,4 +1,5 @@
 // ข้อมูลที่ sync และสำรองได้ พร้อมตรวจความถูกต้อง และรวมข้อมูลจากหลายเครื่อง
+import { cleanNu } from './food.js';
 import { I, S, cleanOwn, isOwn, plainName, round2 } from './catalog.js';
 
 const DAY = /^\d{4}-\d\d-\d\d$/;
@@ -27,7 +28,13 @@ function cleanDay(d, has) {
       if (typeof v.i === 'string' && has(v.i) && num(v.n, 0.01, 5000))
         x[k] = { i: v.i, n: round2(+v.n), s: v.s, t: +v.t };
       else if (typeof v.o === 'string' && plainName(v.o))
-        x[k] = { o: plainName(v.o), p: Math.round(num(v.p, 0, 200) || 0), s: v.s, t: +v.t };
+        x[k] = {
+          o: plainName(v.o),
+          p: Math.round(num(v.p, 0, 200) || 0),
+          ...(cleanNu(v.nu) && { nu: cleanNu(v.nu) }),
+          s: v.s,
+          t: +v.t,
+        };
     }
     if (Object.keys(x).length) out.x = x;
   }
