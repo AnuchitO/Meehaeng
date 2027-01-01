@@ -12,11 +12,11 @@ async function handle(req) {
   if (bad) return bad;
   try {
     if (req.method === 'GET') {
-      const [row] = await db(token, 'GET', `vaults?id=eq.${id}&select=version,data`);
+      const [row] = await db(token, 'GET', `encrypted_user_data?id=eq.${id}&select=version,data`);
       return reply(200, row || { version: 0 });
     }
     if (req.method === 'DELETE') {
-      await db(token, 'DELETE', `vaults?id=eq.${id}&select=version`);
+      await db(token, 'DELETE', `encrypted_user_data?id=eq.${id}&select=version`);
       return reply(200, { version: 0 });
     }
     const text = await req.text();
@@ -33,8 +33,8 @@ async function handle(req) {
     if (data.length > MAX) return reply(413, { error: 'size' });
     const rows =
       version === 1
-        ? await db(token, 'POST', 'vaults?select=version', { id, version, data })
-        : await db(token, 'PATCH', `vaults?id=eq.${id}&version=eq.${version - 1}&select=version`, { version, data });
+        ? await db(token, 'POST', 'encrypted_user_data?select=version', { id, version, data })
+        : await db(token, 'PATCH', `encrypted_user_data?id=eq.${id}&version=eq.${version - 1}&select=version`, { version, data });
     return rows.length ? reply(200, { version }) : reply(409, { error: 'conflict' });
   } catch (e) {
     console.error('vault', req.method, e.message);
