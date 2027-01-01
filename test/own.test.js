@@ -65,3 +65,15 @@ test('พิมพ์บอกด้วยชื่อที่กรอกเ�
   assert.deepEqual(parse('ยังไม่ได้กินวิตามินซีผง').no, ['x1']);
   reset();
 });
+
+test('อัตราส่วนผสมน้ำ: ใช้กับซองและช้อนเท่านั้น และไม่หายตอน sync', () => {
+  assert.deepEqual([I.p.mix.ml, I.k.mix.ml, I.q.mix.ml], [200, 250, 150]);
+  const o = { ...cal, unit: 'ซอง', ml: 180 };
+  assert.equal(cleanOwn({ x1: o }).x1.ml, 180);
+  for (const ml of [0, -1, 1.5, 9999, '<b>']) assert.equal(cleanOwn({ x1: { ...o, ml } }).x1.ml, undefined);
+  assert.equal(cleanOwn({ x1: { ...cal, ml: 180 } }).x1.ml, undefined);
+  assert.equal(mk({ own: { x1: o } }).own.x1.ml, 180);
+  setOwn({ x1: o });
+  assert.equal(I.x1.mix.ml, 180);
+  reset();
+});

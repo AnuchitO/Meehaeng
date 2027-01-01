@@ -8,6 +8,7 @@ import {
   goalOf,
   isFull,
   isOwn,
+  MIXED,
   medsOf,
   setDoses,
   setOwn,
@@ -259,6 +260,15 @@ const art = {
 const artOf = (id) =>
   art[id] ||
   '<rect x="5" y="11" width="28" height="17" rx="8.500" fill="#2f9c8f"/><path d="M19 11h5.500a8.500 8.500 0 0 1 0 17H19z" fill="#d9f2ee"/>';
+// อัตราส่วนผสมน้ำ: สั้นสำหรับหน้าจด เต็มสำหรับหน้ารายละเอียด
+const DROP =
+  '<svg class="dr" viewBox="0 0 12 16" aria-hidden="true"><path d="M6 1c3 4 5 6.500 5 9.200A5 5 0 0 1 1 10.200C1 7.500 3 5 6 1z" fill="#3f9bd8"/></svg>';
+const mixShort = (x) => (x.mix ? `<small class="mix">${DROP}น้ำ ${x.mix.ml} มล.</small>` : '');
+const mixLine = (x) => (x.mix ? `<small class="mix">${DROP}${x.mix.water} ${x.mix.ml} มล.</small>` : '');
+const mixFull = (x) =>
+  x.mix
+    ? `<p class="mix">${DROP}<span><b>${x.u} ${x.unit} ต่อ${x.mix.water} ${x.mix.ml} มล.</b>${x.mix.how ? ` ${x.mix.how}` : ''}</span></p>`
+    : '';
 const MEDI =
   '<svg class="i" viewBox="0 0 38 40" aria-hidden="true"><rect x="5" y="11" width="28" height="17" rx="8.500" fill="#fff" stroke="#17293b" stroke-width="2"/><path d="M19 11h5.500a8.500 8.500 0 0 1 0 17H19z" fill="#ff7d98" stroke="#17293b" stroke-width="2"/></svg>';
 const icon = (id) => `<svg class="i" viewBox="0 0 38 40" aria-hidden="true">${artOf(id)}</svg>`;
@@ -730,7 +740,7 @@ function render() {
   $('items').innerHTML = [...q.core, ...opt]
     .map((i) => {
       const on = has(cur, i);
-      return `<button id="it-${i}" data-i="${i}" class="${on ? 'on' : ''} ${q.opt.includes(i) ? 'opt' : ''}" aria-pressed="${on}">${icon(i)}<span><b>${I[i].n}</b><small>${on ? 'กินแล้ว' : I[i].d}</small></span></button>`;
+      return `<button id="it-${i}" data-i="${i}" class="${on ? 'on' : ''} ${q.opt.includes(i) ? 'opt' : ''}" aria-pressed="${on}">${icon(i)}<span><b>${I[i].n}</b><small>${on ? 'กินแล้ว' : I[i].d}</small>${mixShort(I[i])}</span></button>`;
     })
     .join('');
   if (hasMed) stepView(plan, todo);
@@ -916,8 +926,8 @@ function week() {
         t = `${name} ${NAME[k.includes(':') ? k.slice(-1) : k[0]]}`;
       return `<button id="p-${k.replace(':', '-')}" class="ds d-${k.includes(':') ? k.slice(-1) : k[0]}" data-dose="${k}" ${n < 0 ? 'disabled' : `aria-pressed="${on}"`} aria-label="${t}">${on ? '✓' : num}</button>${time ? `<small>${time}</small>` : ''}`;
     },
-    row = (id, pic, name, sub, cells, dim) =>
-      `<tr class="${dim ? 'dim' : ''}"><th scope="row"><button id="wb-${id}" data-w="${id}">${pic}<span><b>${name}</b><small>${sub}</small></span></button></th>${slots.map((k) => `<td>${cells(k)}</td>`).join('')}</tr>`,
+    row = (id, pic, name, sub, cells, dim, more = '') =>
+      `<tr class="${dim ? 'dim' : ''}"><th scope="row"><button id="wb-${id}" data-w="${id}">${pic}<span><b>${name}</b><small>${sub}</small>${more}</span></button></th>${slots.map((k) => `<td>${cells(k)}</td>`).join('')}</tr>`,
     end = (m) =>
       m.s > date
         ? `เริ่ม ${th(new Date(m.s + 'T12:00'))}`
@@ -960,6 +970,7 @@ function week() {
         `<em>${opt ? 'วันเวท' : 'ทุกวัน'}</em> ครั้งละ ${x.u} ${x.unit}`,
         (w) => (ks.includes(w + i) ? btn(w + i, x.u, x.n) : ''),
         !ks.length,
+        mixLine(x),
       ),
     );
   }
@@ -1055,7 +1066,7 @@ function stock() {
       return (
         `<div class="r ${low(o) ? 'low' : ''}"><button class="hd" id="h-${i}" data-o="${i}" aria-expanded="${op}">${jar(i, l == null ? 0.5 : q.f)}<span><b>${x.n}</b>${l || (op && l != null) ? `<strong>เหลือ${e ? 'ราว' : ''} ${remain(i, l)}</strong>${parts(i, l, q, op)}` : ''}<small>${t}</small>${x.box ? `<small class="pg">1 ${x.pk} มี ${qty(i, x.box)}</small>` : ''}</span><span class="n">${l == null ? '' : (dl ?? l) + `<small>${dl != null ? 'วัน' : 'ครั้ง'}</small>`}</span></button>` +
         (op
-          ? `<div class="ed">${i === 'dx' ? `<p>${l ? `ถ้ากินครบชุดเสมอ จะเหลือฟอยล์สีละ ${Math.round(l / 3)} เม็ด ` : ''}ฉลากแนะนำเก็บในตู้เย็นหลังเปิด</p>` : i === 'c' ? '<p>กินวันละ 1 เม็ดตามฉลาก</p>' : ''}${x.box ? `<p>${x.pk}ที่เปิดอยู่เหลือประมาณไหน${x.per ? ` (กินวันละ ${qty(i, x.per)})` : ''}</p>${lv}<div class="ln">ยังไม่เปิด ${st} ${x.pk}</div>` : ''}
+          ? `<div class="ed">${mixFull(x)}${i === 'dx' ? `<p>${l ? `ถ้ากินครบชุดเสมอ จะเหลือฟอยล์สีละ ${Math.round(l / 3)} เม็ด ` : ''}ฉลากแนะนำเก็บในตู้เย็นหลังเปิด</p>` : i === 'c' ? '<p>กินวันละ 1 เม็ดตามฉลาก</p>' : ''}${x.box ? `<p>${x.pk}ที่เปิดอยู่เหลือประมาณไหน${x.per ? ` (กินวันละ ${qty(i, x.per)})` : ''}</p>${lv}<div class="ln">ยังไม่เปิด ${st} ${x.pk}</div>` : ''}
    <div class="ln">${x.box ? '' : `<button class="pill" id="z-${i}" data-z="${i}">หมดแล้ว</button>`}<label>หรือใส่เลขตรง ๆ <input id="st-${i}" data-i="${i}" type="number" min="0" max="9999" inputmode="numeric" value="${l ?? ''}"> ${x.unit}</label></div>${isOwn(i) ? `<div class="ln"><button class="pill" id="ow-${i}" data-own="${i}">แก้ไขหรือเลิกกิน</button></div>` : ''}</div>`
           : '') +
         `</div>`
@@ -3252,15 +3263,18 @@ function openOwn(id = '', read = null) {
   $('ow-n').value = o?.n || '';
   $('ow-u').value = o?.u || 1;
   $('ow-b').value = o?.box || '';
+  $('ow-m').value = o?.ml || '';
   show('own');
   ownForm();
 }
 const readOwn = () => {
-  const box = $('ow-b').value.trim();
+  const box = $('ow-b').value.trim(),
+    ml = MIXED.includes(of.unit) ? $('ow-m').value.trim() : '';
   const o = Object.values(
-    cleanOwn({ x0: { n: $('ow-n').value, u: $('ow-u').value, unit: of.unit, w: of.w, box: box || 0 } }),
+    cleanOwn({ x0: { n: $('ow-n').value, u: $('ow-u').value, unit: of.unit, w: of.w, box: box || 0, ml: ml || 0 } }),
   )[0];
-  return o && (!box || o.box) && !$('ow-b').validity.badInput ? o : null;
+  if (!o || (box && !o.box) || (ml && !o.ml) || $('ow-b').validity.badInput) return null;
+  return ml === '' && of.unit && MIXED.includes(of.unit) && $('ow-m').validity.badInput ? null : o;
 };
 function ownCheck() {
   const o = readOwn();
@@ -3285,6 +3299,7 @@ function ownForm() {
     .join('');
   for (const e of document.querySelectorAll('.owu')) e.textContent = of.unit;
   $('owk').textContent = UNITS[of.unit];
+  $('owm').hidden = !MIXED.includes(of.unit);
   $('owok').textContent = of.id ? 'บันทึก' : 'เพิ่มตัวนี้';
   $('owd').hidden = !of.id;
   $('owd').textContent = of.sure ? 'แตะอีกครั้งเพื่อเลิกกิน' : 'เลิกกินตัวนี้';

@@ -1,4 +1,5 @@
 // รายการอาหารเสริมที่แอปรู้จัก และช่วงเวลาที่กิน
+// mix = น้ำที่ใช้ผสมต่อ 1 ครั้ง ตามหน้าสินค้าของ Amway ประเทศไทย (ตรวจ 1 ม.ค. 2570)
 // u = จำนวนเม็ดต่อครั้ง, box = จำนวนต่อแพ็ก, full = ค่าเริ่มต้น, per = ใช้ต่อวัน, pr = ราคาต่อแพ็ก (0 = ไม่ทราบ)
 export const I = {
   p: {
@@ -12,6 +13,8 @@ export const I = {
     full: 45,
     per: 2,
     unit: 'ช้อน',
+    // ช้อนแบบใหม่ 20 กรัม: 2 ช้อนใช้น้ำเย็น 400 มล.
+    mix: { ml: 200, water: 'น้ำเย็น', how: 'เขย่าให้เข้ากัน' },
     re: /โปรตีน|โพรตีน|protein|เวย์/g,
   },
   dx: {
@@ -77,6 +80,7 @@ export const I = {
     full: 30,
     per: 1,
     unit: 'ซอง',
+    mix: { ml: 150, water: 'น้ำอุณหภูมิห้อง', how: 'ดื่มภายใน 5 นาที ห้ามใช้น้ำร้อน หรือเทใส่ปากได้เลย' },
     re: /โพร?ไบโอติก|โปรไบโอติก|probiotics?/g,
   },
   z: { n: 'Zinc 15 mg', d: '1 เม็ด ไม่บังคับ', u: 1, full: null, unit: 'เม็ด', re: /zinc|ซิงค์|ซิงก์|สังกะสี/g },
@@ -90,6 +94,7 @@ export const I = {
     box: 14,
     full: 14,
     unit: 'ซอง',
+    mix: { ml: 250, water: 'น้ำ', how: 'คนให้เข้ากัน แล้วดื่มทันที' },
     re: /body\s*key|บอดี้\s*คีย์/g,
   },
 };
@@ -103,6 +108,8 @@ export const uses = (id) => (used ? used.includes(id) : id !== 'q' && !isOwn(id)
 
 // อาหารเสริมที่ผู้ใช้กรอกเอง id ขึ้นต้นด้วย x เก็บแยกจากรายการในแอป
 export const UNITS = { เม็ด: 'ขวด', แคปซูล: 'ขวด', ซอง: 'กล่อง', ช้อน: 'กระป๋อง' };
+// ของที่เป็นผงเท่านั้นที่ต้องผสม
+export const MIXED = ['ซอง', 'ช้อน'];
 export const isOwn = (id) => /^x[a-z0-9]{1,12}$/.test(id);
 const whole = (v, lo, hi) => (Number.isInteger(+v) && +v >= lo && +v <= hi ? +v : null);
 // ชื่อถูกนำไปแสดงใน HTML จึงตัดอักขระที่เป็นโค้ดได้ออกตั้งแต่ต้น
@@ -120,6 +127,8 @@ export function cleanOwn(all) {
     const u = whole(o.u, 1, 50);
     if (!n || !w.length || !u || !Object.hasOwn(UNITS, o.unit)) continue;
     out[id] = { n, u, unit: o.unit, w, box: whole(o.box, 1, 9999) || 0 };
+    const ml = MIXED.includes(o.unit) && whole(o.ml, 1, 3000);
+    if (ml) out[id].ml = ml;
   }
   return out;
 }
@@ -135,6 +144,7 @@ export const setOwn = (all) => {
       pr: 0,
       full: o.box || null,
       per: o.u * o.w.length,
+      ...(o.ml ? { mix: { ml: o.ml, water: 'น้ำ', how: '' } } : {}),
       re: new RegExp(o.n.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'g'),
     };
   }

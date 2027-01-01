@@ -2881,3 +2881,36 @@ body.ty #toast {
 #me a {
   color: #1b62c9;
 }
+
+.dr {
+  width: 10px;
+  height: 14px;
+  flex: none;
+  margin-right: 4px;
+  vertical-align: -2px;
+}
+#items small.mix {
+  font-weight: 600;
+  white-space: nowrap;
+}
+#wk small.mix {
+  font-weight: 600;
+}
+.ed p.mix {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: #e3f2fb;
+  border-radius: 14px;
+  padding: 10px 12px;
+}
+.ed p.mix .dr {
+  width: 14px;
+  height: 19px;
+}
+#owm[hidden] {
+  display: none;
+}
+#owm label {
+  display: block;
+}
