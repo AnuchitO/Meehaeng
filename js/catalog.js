@@ -136,14 +136,49 @@ export const setUsed = (ids) => {
 export const uses = (id) => (used ? used.includes(id) : id !== 'q' && !isOwn(id));
 
 // อาหารเสริมที่ผู้ใช้กรอกเอง id ขึ้นต้นด้วย x เก็บแยกจากรายการในแอป
-export const UNITS = { เม็ด: 'ขวด', แคปซูล: 'ขวด', ซอง: 'กล่อง', ช้อน: 'กระป๋อง' };
-// ช้อนตวงกินครึ่งช้อนได้ นอกนั้นนับเต็มหน่วย
-export const stepOf = (unit) => (unit === 'ช้อน' ? 0.5 : 1);
-export const half = (n) => (n % 1 ? `${Math.floor(n) || ''}½` : String(n));
+// หน่วย: ชื่อแพ็กที่ใส่หน่วยนั้น ผู้ใช้พิมพ์หน่วยอื่นเองได้ ซึ่งจะนับเป็นแพ็ก
+export const UNITS = {
+  เม็ด: 'ขวด',
+  แคปซูล: 'ขวด',
+  ซอง: 'กล่อง',
+  ช้อน: 'กระป๋อง',
+  กระป๋อง: 'แพ็ก',
+  ชิ้น: 'แพ็ก',
+  ฟอง: 'แผง',
+  ลูก: 'แพ็ก',
+  แผ่น: 'ห่อ',
+  ถ้วย: 'แพ็ก',
+  กล่อง: 'แพ็ก',
+  ขวด: 'แพ็ก',
+  ถุง: 'แพ็ก',
+  แก้ว: 'แพ็ก',
+  กรัม: 'ถุง',
+  'มล.': 'ขวด',
+  ลิตร: 'ขวด',
+};
+export const SUP_UNITS = ['เม็ด', 'แคปซูล', 'ซอง', 'ช้อน', 'มล.'];
+const SMALL = ['ซอง', 'ช้อน', 'กรัม', 'มล.', 'ลิตร'];
+export const FOOD_UNITS = [...Object.keys(UNITS).filter((u) => ![...SMALL, 'เม็ด', 'แคปซูล'].includes(u)), ...SMALL];
+export const packName = (unit) => (Object.hasOwn(UNITS, unit) ? UNITS[unit] : 'แพ็ก');
+// แตะ + หรือ − ครั้งหนึ่งเปลี่ยนเท่าไร: เม็ดและซองนับเต็ม ของแบ่งกินได้ทีละครึ่ง ของตวงทีละน้อย
+const WHOLE = ['เม็ด', 'แคปซูล', 'ซอง', 'กรัม', 'มล.'];
+export const stepOf = (unit, u = 1) =>
+  unit === 'กรัม'
+    ? Math.min(10, u)
+    : unit === 'มล.'
+      ? Math.min(50, u)
+      : unit === 'ลิตร'
+        ? 0.1
+        : WHOLE.includes(unit)
+          ? 1
+          : 0.5;
+export const round2 = (n) => Math.round(n * 100) / 100;
+export const half = (n) => (n % 1 === 0.5 ? `${Math.floor(n) || ''}½` : String(round2(n)));
 // ของที่เป็นผงเท่านั้นที่ต้องผสม
 export const MIXED = ['ซอง', 'ช้อน'];
 export const isOwn = (id) => /^x[a-z0-9]{1,12}$/.test(id);
 const whole = (v, lo, hi) => (Number.isInteger(+v) && +v >= lo && +v <= hi ? +v : null);
+const amount = (v, unit, hi) => (WHOLE.includes(unit) ? whole(v, 1, hi) : +v >= 0.01 && +v <= hi ? round2(+v) : null);
 // ชื่อถูกนำไปแสดงใน HTML จึงตัดอักขระที่เป็นโค้ดได้ออกตั้งแต่ต้น
 export const plainName = (t) =>
   String(t)
@@ -158,10 +193,17 @@ export function cleanOwn(all) {
     if (!isOwn(id) || !o || typeof o.n !== 'string') continue;
     const n = plainName(o.n);
     const w = ['m', 'n', 'e'].filter((k) => Array.isArray(o.w) && o.w.includes(k));
-    const u = whole(o.u, 1, 50);
-    if (!n || !w.length || !u || !Object.hasOwn(UNITS, o.unit)) continue;
-    out[id] = { n, u, unit: o.unit, w, box: whole(o.box, 1, 9999) || 0 };
-    const ml = MIXED.includes(o.unit) && whole(o.ml, 1, 3000);
+    const unit = typeof o.unit === 'string' ? plainName(o.unit).slice(0, 12) : '';
+    const u = amount(o.u, unit, ['กรัม', 'มล.'].includes(unit) ? 5000 : 50);
+    // ของกิน (f) ไม่อยู่ในแผนประจำวัน จดเมื่อกินจริง จึงไม่มีช่วงเวลา
+    if (!n || (!o.f && !w.length) || !u || !unit) continue;
+    out[id] = { n, u, unit, w: o.f ? [] : w, box: amount(o.box, unit, 9999) || 0 };
+    if (o.f) {
+      out[id].f = 1;
+      const pro = round2(Math.min(200, Math.max(0, +o.pro || 0)));
+      if (pro) out[id].pro = pro;
+    }
+    const ml = !o.f && MIXED.includes(unit) && whole(o.ml, 1, 3000);
     if (ml) out[id].ml = ml;
   }
   return out;
@@ -169,10 +211,11 @@ export function cleanOwn(all) {
 export const setOwn = (all) => {
   for (const id of Object.keys(I)) if (isOwn(id)) delete I[id];
   for (const [id, o] of Object.entries(cleanOwn(all))) {
-    const pk = UNITS[o.unit];
+    // ซื้อทีละ 1 หน่วย ก็เรียกตามหน่วยนั้นเลย ไม่ต้องพูดว่าแพ็ก
+    const pk = o.box === 1 && o.f ? o.unit : packName(o.unit);
     I[id] = {
       ...o,
-      d: `${o.u} ${o.unit}`,
+      d: `${half(o.u)} ${o.unit}`,
       pk,
       pg: o.box ? `1 ${pk} ${o.box} ${o.unit}` : '',
       pr: 0,

@@ -415,20 +415,46 @@
       <div class="w">
         <div class="bk0"><button id="owx">ยกเลิก</button></div>
         <h2 id="owh"></h2>
+        <div class="ch" id="ow-k"></div>
         <label for="ow-n">ชื่อ</label>
         <input id="ow-n" maxlength="30" autocomplete="off" enterkeyhint="done" placeholder="เช่น แคลเซียม" />
-        <h3>กินตอนไหน</h3>
-        <div class="ch" id="ow-w"></div>
-        <h3>เป็นแบบไหน</h3>
+        <div id="owt">
+          <h3>กินตอนไหน</h3>
+          <div class="ch" id="ow-w"></div>
+        </div>
+        <h3>นับเป็นหน่วยอะไร</h3>
         <div class="ch" id="ow-t"></div>
+        <input
+          id="ow-x"
+          maxlength="12"
+          autocomplete="off"
+          enterkeyhint="done"
+          placeholder="พิมพ์หน่วย เช่น กำมือ หยด ไม้"
+          aria-label="หน่วยที่ใช้"
+          hidden
+        />
         <label for="ow-u">กินครั้งละกี่<span class="owu"></span></label>
-        <input id="ow-u" type="number" inputmode="numeric" min="1" max="50" enterkeyhint="done" />
-        <label for="ow-b">1 <span id="owk"></span>มีกี่<span class="owu"></span></label>
+        <input id="ow-u" type="number" inputmode="decimal" step="any" min="0" max="5000" enterkeyhint="done" />
+        <div id="owg" hidden>
+          <label for="ow-g">กินครั้งหนึ่งได้โปรตีนกี่กรัม</label>
+          <input
+            id="ow-g"
+            type="number"
+            inputmode="decimal"
+            step="any"
+            min="0"
+            max="200"
+            enterkeyhint="done"
+            placeholder="ดูที่ฉลาก ไม่รู้เว้นว่างได้"
+          />
+        </div>
+        <label for="ow-b" id="owbl"></label>
         <input
           id="ow-b"
           type="number"
-          inputmode="numeric"
-          min="1"
+          inputmode="decimal"
+          step="any"
+          min="0"
           max="9999"
           enterkeyhint="done"
           placeholder="ไม่รู้ เว้นว่างได้"
@@ -454,7 +480,7 @@
       <div class="w">
         <div id="sct"><button id="scx">ยกเลิก</button><button id="scm" hidden>ปิดกล้อง</button></div>
         <h2 id="sch"></h2>
-        <p id="scp">ให้เห็นชื่อบนฉลากชัด ๆ ถ่ายรวมหลายขวดได้</p>
+        <p id="scp">อาหารเสริมหรือของกินก็ได้ ถ่ายหน้าชื่อกับฉลากโภชนาการ เลือกพร้อมกันได้หลายรูป</p>
         <video id="scv" playsinline muted hidden></video>
         <div id="scb">
           <label class="go" id="scl"><input id="scf" type="file" accept="image/*" multiple />ถ่ายหรือเลือกรูป</label

@@ -1,5 +1,5 @@
 // ข้อมูลที่ sync และสำรองได้ พร้อมตรวจความถูกต้อง และรวมข้อมูลจากหลายเครื่อง
-import { I, S, cleanOwn, isOwn, plainName } from './catalog.js';
+import { I, S, cleanOwn, isOwn, plainName, round2 } from './catalog.js';
 
 const DAY = /^\d{4}-\d\d-\d\d$/;
 const FIELDS = ['start', 'days', 'stock', 'log', 'use', 'name', 'goal', 'kg', 'cm', 'okf', 'oky', 'meds', 'own'];
@@ -24,8 +24,8 @@ function cleanDay(d, has) {
     const x = {};
     for (const [k, v] of Object.entries(d.x).slice(0, 40)) {
       if (!/^e[a-z0-9]{1,14}$/.test(k) || !obj(v) || !['m', 'n', 'e'].includes(v.s) || !(+v.t > 0)) continue;
-      if (typeof v.i === 'string' && has(v.i) && Number.isInteger(+v.n * 2) && num(v.n, 0.5, 50))
-        x[k] = { i: v.i, n: +v.n, s: v.s, t: +v.t };
+      if (typeof v.i === 'string' && has(v.i) && num(v.n, 0.01, 5000))
+        x[k] = { i: v.i, n: round2(+v.n), s: v.s, t: +v.t };
       else if (typeof v.o === 'string' && plainName(v.o))
         x[k] = { o: plainName(v.o), p: Math.round(num(v.p, 0, 200) || 0), s: v.s, t: +v.t };
     }

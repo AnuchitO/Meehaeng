@@ -3097,3 +3097,25 @@ small.e-a {
   display: block;
   width: fit-content;
 }
+
+#scu button small {
+  flex: 1;
+  font:
+    14px/1.3 'Noto Sans Thai',
+    sans-serif;
+}
+#ow-k {
+  margin-bottom: 14px;
+}
+#ow-k[hidden],
+#ow-x[hidden],
+#owt[hidden],
+#owg[hidden] {
+  display: none;
+}
+#ow-x {
+  margin-top: 10px;
+}
+#owg label {
+  display: block;
+}

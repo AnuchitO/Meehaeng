@@ -23,7 +23,7 @@ test('ตัวที่กรอกเองเข้าชุดตามเ�
 test('ข้อมูลที่กรอกผิดหรือมีโค้ด ไม่หลุดเข้ามา', () => {
   const n = cleanOwn({ x1: { ...cal, n: '<img src=x onerror="a">' } }).x1.n;
   assert.doesNotMatch(n, /[<>"&]/);
-  for (const bad of [{ n: ' <> ' }, { u: 0 }, { u: 1.5 }, { w: [] }, { unit: 'constructor' }])
+  for (const bad of [{ n: ' <> ' }, { u: 0 }, { u: 1.5 }, { w: [] }, { unit: '' }, { unit: '<>' }, { unit: 5 }])
     assert.deepEqual(cleanOwn({ x1: { ...cal, ...bad } }), {});
   assert.deepEqual(cleanOwn({ c: cal, __x: cal }), {});
 });
@@ -75,5 +75,24 @@ test('อัตราส่วนผสมน้ำ: ใช้กับซอง
   assert.equal(mk({ own: { x1: o } }).own.x1.ml, 180);
   setOwn({ x1: o });
   assert.equal(I.x1.mix.ml, 180);
+  reset();
+});
+
+test('ของกิน: ไม่อยู่ในแผนประจำวัน ใช้หน่วยอะไรก็ได้ และไม่หายตอน sync', () => {
+  const tuna = { n: 'Tuna Steak', u: 1, unit: 'กระป๋อง', f: 1, pro: 14, box: 1 };
+  const own = {
+    x1: tuna,
+    x2: { ...tuna, n: 'นมสด', unit: 'ลิตร', u: 0.25, box: 2 },
+    x3: { ...tuna, n: 'ผักบุ้ง', unit: 'กำมือ', pro: 0 },
+    x4: { ...tuna, n: 'อะไรก็ได้', unit: 'constructor', box: 6 },
+  };
+  const o = mk({ own, use: ['c', 'x1'], days: { [D]: { t: {}, x: { e1: { i: 'x2', n: 0.25, s: 'm', t: 5 } } } } });
+  assert.deepEqual([o.own.x1.w, o.own.x1.pro, o.own.x2.u, o.own.x3.unit], [[], 14, 0.25, 'กำมือ']);
+  assert.equal(o.days[D].x.e1.n, 0.25);
+  setOwn(o.own);
+  setUsed(o.use);
+  assert.deepEqual(CORE(), ['mc']);
+  assert.deepEqual([I.x1.pk, I.x1.per, I.x2.pk, I.x4.pk], ['กระป๋อง', 0, 'ขวด', 'แพ็ก']);
+  assert.deepEqual(cleanOwn({ x1: { ...tuna, unit: 'เม็ด', u: 1.5 } }), {});
   reset();
 });

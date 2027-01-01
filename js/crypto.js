@@ -75,8 +75,8 @@ export async function openKeys(code) {
   return { key, token };
 }
 
-// รุ่น 2 เพิ่มข้อมูลยา รุ่น 3 เพิ่มรายการกินเพิ่ม แอปรุ่นเก่าจะเปิดไม่ได้ จึงไม่เผลอเขียนทับแล้วทำข้อมูลใหม่หาย
-const AAD = ['meehaeng/v3', 'meehaeng/v2', 'meehaeng/v1'].map((t) => enc.encode(t));
+// รุ่น 2 เพิ่มข้อมูลยา รุ่น 3 เพิ่มรายการกินเพิ่ม รุ่น 4 เพิ่มของกินและหน่วยใหม่ แอปรุ่นเก่าจะเปิดไม่ได้ จึงไม่เผลอเขียนทับแล้วทำข้อมูลใหม่หาย
+const AAD = ['meehaeng/v4', 'meehaeng/v3', 'meehaeng/v2', 'meehaeng/v1'].map((t) => enc.encode(t));
 
 export async function seal(key, value) {
   const json = enc.encode(JSON.stringify(value));
@@ -98,6 +98,7 @@ export async function unseal(key, text) {
     crypto.subtle.decrypt({ name: 'AES-GCM', iv: all.subarray(0, 12), additionalData }, key, all.subarray(12));
   const plain = await open(AAD[0])
     .catch(() => open(AAD[1]))
-    .catch(() => open(AAD[2]));
+    .catch(() => open(AAD[2]))
+    .catch(() => open(AAD[3]));
   return JSON.parse(new TextDecoder().decode(plain));
 }

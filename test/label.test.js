@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { guess, isFood, readLabel } from '../js/label.js';
+import { gather, guess, isFood, readFacts, readLabel } from '../js/label.js';
 
 const words = (text, h = 40) => text.split(/\s+/).map((t) => ({ text: t, h }));
 const ids = (w) =>
@@ -61,4 +61,28 @@ test('ยี่ห้ออื่นไม่ถูกจดเป็นตั�
   });
   assert.equal(guess(words('Magnesium 90 Capsules')).unit, 'แคปซูล');
   assert.equal(guess(words('12 | -- 3')), null);
+});
+
+test('ของกิน: ได้ชื่อ หน่วย และโปรตีนจากฉลากไทยที่อ่านเพี้ยน', () => {
+  const name = guess([...words('7/ 14', 90), ...words('SEALECT', 70), ...words('TUNE STEAK', 100)]);
+  assert.deepEqual(name, { n: 'Sealect Tuna Steak', unit: 'กระป๋อง', box: 1, f: 1 });
+  const facts = readFacts([
+    '. ไขมันทั้งหมค 3.5 ก.',
+    '14 ก.',
+    '90 ก็ ใแคล8รี คาร์โบโฮเครตกิ๊งหมด บ๊อะกว่า 1 ก. 05:',
+    '- วพทลั 7 2.000 กิโลแคลอรี',
+  ]);
+  assert.equal(facts.pro, 14);
+  for (const order of [
+    [{ name }, { facts }],
+    [{ facts }, { name }],
+  ])
+    assert.deepEqual(gather(order), [{ ...name, pro: 14 }]);
+  assert.deepEqual(gather([{ facts }]), [{ n: '', unit: 'ชิ้น', box: 1, f: 1, pro: 14 }]);
+});
+
+test('เลขที่ไม่ลงตัวกับพลังงาน ไม่เดาเป็นโปรตีน', () => {
+  assert.equal(readFacts(['พลังงาน 90 กิโลแคลอรี', 'ไขมันทั้งหมด 3.5 ก.', '56 ก.']).pro, undefined);
+  assert.equal(readFacts(['Calories 210', 'Total Fat 9 g', 'Protein 20 g']).pro, 20);
+  assert.equal(readFacts(['ของดี ราคาถูก']).panel, false);
 });

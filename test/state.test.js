@@ -102,7 +102,8 @@ test('รายการกินเพิ่ม: ตรวจก่อนเก
   assert.deepEqual(Object.keys(o.days[D].x), ['e1', 'e2']);
   assert.equal(o.days[D].x.e2.p, 25);
   assert.equal(x({ e1: { i: 'p', n: 1.5, s: 'm', t: 1 } }).days[D].x.e1.n, 1.5);
-  assert.equal(x({ e1: { i: 'p', n: 0.3, s: 'm', t: 1 } }).days[D].x, undefined);
+  assert.equal(x({ e1: { i: 'p', n: 0.25, s: 'm', t: 1 } }).days[D].x.e1.n, 0.25);
+  for (const n of [-1, 6000, 'x']) assert.equal(x({ e1: { i: 'p', n, s: 'm', t: 1 } }).days[D].x, undefined);
   assert.doesNotMatch(o.days[D].x.e2.o, /[<>]/);
   const a = x({ e1: k, ea: { ...k, t: 7 } }),
     b = x({ e1: k, eb: { ...k, t: 8 } });
