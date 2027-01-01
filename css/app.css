@@ -3027,3 +3027,27 @@ body.ty #toast {
   width: 34px;
   height: 34px;
 }
+
+.ul {
+  margin-bottom: 12px;
+}
+.ul > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  border-top: 1px solid #dfe5ea;
+}
+.ul > div:last-child {
+  border-bottom: 1px solid #dfe5ea;
+}
+.ul small {
+  display: inline;
+  margin-left: 8px;
+}
+.ul button {
+  width: 48px;
+  height: 48px;
+  background: none;
+  font-size: 17px;
+}

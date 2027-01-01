@@ -1120,6 +1120,36 @@ function shelfView() {
   $('ord').hidden = $('hist').hidden = $('fresh').hidden = true;
   week();
 }
+// ทุกครั้งที่จดของตัวนี้ ใหม่สุดก่อน เพื่อตรวจว่าของลดเพราะอะไร และเอาอันที่จดผิดออกได้
+const usedLog = (i) =>
+  Object.keys(s.days)
+    .sort()
+    .reverse()
+    .flatMap((k) => {
+      const d = s.days[k],
+        n = Math.round((new Date(today + 'T12:00') - new Date(k + 'T12:00')) / 864e5);
+      return [
+        ...Object.keys(d.t)
+          .filter((q) => q.slice(1) === i)
+          .map((q) => ({ ref: q, s: q[0], u: I[i].u })),
+        ...extras(d)
+          .filter(([, x]) => x.i === i)
+          .map(([id, x]) => ({ ref: '+' + id, s: x.s, u: x.n })),
+      ]
+        .sort((x, y) => 'mne'.indexOf(y.s) - 'mne'.indexOf(x.s))
+        .map((x) => ({ ...x, k, n }));
+    });
+const usedList = (i) => {
+  const L = usedLog(i),
+    when = (x) => (x.n === 0 ? 'วันนี้' : x.n === 1 ? 'เมื่อวาน' : th(new Date(x.k + 'T12:00')));
+  if (!L.length) return '';
+  return `<div class="ul"><p>จดล่าสุด ถ้าจดเกินกด ✕ แล้วของจะคืนให้</p>${L.slice(0, 8)
+    .map(
+      (x) =>
+        `<div><span>${when(x)} ${S[x.s].n}<small>${half(x.u)} ${I[i].unit}${x.ref[0] === '+' ? ' (กินเพิ่ม)' : ''}</small></span><button id="ul-${x.n}-${x.ref.replace('+', '')}" data-un="${x.n}" data-ref="${x.ref}" aria-label="เอา${I[i].n} ${when(x)} ${S[x.s].n} ออก">✕</button></div>`,
+    )
+    .join('')}</div>`;
+};
 function stock() {
   const L = Object.entries(I)
     .map(([i, x]) => ({ i, x, l: left(i), dl: daysLeft(i) }))
@@ -1159,7 +1189,7 @@ function stock() {
       return (
         `<div class="r ${low(o) ? 'low' : ''}"><button class="hd" id="h-${i}" data-o="${i}" aria-expanded="${op}">${jar(i, l == null ? 0.5 : q.f)}<span><b>${x.n}</b>${l || (op && l != null) ? `<strong>เหลือ${e ? 'ราว' : ''} ${remain(i, l)}</strong>${parts(i, l, q, op)}` : ''}<small>${t}</small>${x.box ? `<small class="pg">1 ${x.pk} มี ${qty(i, x.box)}</small>` : ''}</span><span class="n">${l == null ? '' : (dl ?? l) + `<small>${dl != null ? 'วัน' : 'ครั้ง'}</small>`}</span></button>` +
         (op
-          ? `<div class="ed">${mixFull(x)}${i === 'dx' ? `<p>${l ? `ถ้ากินครบชุดเสมอ จะเหลือฟอยล์สีละ ${Math.round(l / 3)} เม็ด ` : ''}ฉลากแนะนำเก็บในตู้เย็นหลังเปิด</p>` : i === 'c' ? '<p>กินวันละ 1 เม็ดตามฉลาก</p>' : ''}${x.box ? `<p>${x.pk}ที่เปิดอยู่เหลือประมาณไหน${x.per ? ` (กินวันละ ${qty(i, x.per)})` : ''}</p>${lv}<div class="ln">ยังไม่เปิด ${st} ${x.pk}</div>` : ''}
+          ? `<div class="ed">${usedList(i)}${mixFull(x)}${i === 'dx' ? `<p>${l ? `ถ้ากินครบชุดเสมอ จะเหลือฟอยล์สีละ ${Math.round(l / 3)} เม็ด ` : ''}ฉลากแนะนำเก็บในตู้เย็นหลังเปิด</p>` : i === 'c' ? '<p>กินวันละ 1 เม็ดตามฉลาก</p>' : ''}${x.box ? `<p>${x.pk}ที่เปิดอยู่เหลือประมาณไหน${x.per ? ` (กินวันละ ${qty(i, x.per)})` : ''}</p>${lv}<div class="ln">ยังไม่เปิด ${st} ${x.pk}</div>` : ''}
    <div class="ln">${x.box ? '' : `<button class="pill" id="z-${i}" data-z="${i}">หมดแล้ว</button>`}<label>หรือใส่เลขตรง ๆ <input id="st-${i}" data-i="${i}" type="number" min="0" max="9999" inputmode="numeric" value="${l ?? ''}"> ${x.unit}</label></div>${isOwn(i) ? `<div class="ln"><button class="pill" id="ow-${i}" data-own="${i}">แก้ไขหรือเลิกกิน</button></div>` : ''}</div>`
           : '') +
         `</div>`
@@ -2171,6 +2201,12 @@ $('stock').onclick = (e) => {
     toast = '';
     stock();
     return $(b.id).focus({ preventScroll: true });
+  }
+  if (d.ref) {
+    push();
+    if (d.ref[0] === '+') dropExtra(+d.un, d.ref.slice(1));
+    else setDose(+d.un, d.ref, false);
+    return go();
   }
   if (d.own) return openOwn(d.own);
   const i = d.l || d.s || d.z;
