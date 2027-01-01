@@ -3051,3 +3051,49 @@ body.ty #toast {
   background: none;
   font-size: 17px;
 }
+
+/* กินกับข้าวยังไง */
+small.eat,
+#items small.eat {
+  display: inline-block;
+  margin-top: 4px;
+  padding: 2px 9px;
+  border-radius: 99px;
+  font-weight: 600;
+  white-space: nowrap;
+  color: #17293b;
+}
+small.e-n {
+  background: #c9ecd6;
+}
+small.e-w {
+  background: #ffd3c2;
+}
+small.e-a {
+  background: #dcd6fa;
+}
+#eats {
+  display: grid;
+  gap: 8px;
+  margin: 12px 0 18px;
+}
+#eats > div {
+  display: grid;
+  grid-template-columns: 88px 1fr;
+  gap: 10px;
+  align-items: baseline;
+}
+#eats small.eat {
+  margin: 0;
+  text-align: center;
+  font-size: 14px;
+}
+.eatf small.eat {
+  display: inline-block;
+  margin: 0 6px 0 0;
+}
+
+#wk small.eat {
+  display: block;
+  width: fit-content;
+}

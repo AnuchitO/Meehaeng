@@ -1,4 +1,5 @@
 import {
+  EAT,
   I,
   S,
   CORE,
@@ -323,6 +324,19 @@ const artOf = (id) =>
 // อัตราส่วนผสมน้ำ: สั้นสำหรับหน้าจด เต็มสำหรับหน้ารายละเอียด
 const DROP =
   '<svg class="dr" viewBox="0 0 12 16" aria-hidden="true"><path d="M6 1c3 4 5 6.500 5 9.200A5 5 0 0 1 1 10.200C1 7.500 3 5 6 1z" fill="#3f9bd8"/></svg>';
+// กินกับข้าวยังไง ป้ายสีเดียวกันทุกหน้า ตัวที่กรอกเองไม่มีข้อมูลจึงไม่เดาให้
+const eatTag = (x) => (x.eat ? `<small class="eat e-${x.eat}">${EAT[x.eat]}${x.gap ? ` ${x.gap}` : ''}</small>` : '');
+const eatFull = (x) => `<p class="eatf">${x.eat ? `${eatTag(x)} ${x.tip}` : 'กินก่อนหรือหลังข้าว ดูที่ฉลากของตัวนี้'}</p>`;
+const byEat = (l) => [...l].sort((a, b) => 'nwa'.indexOf(I[a].eat || 'a') - 'nwa'.indexOf(I[b].eat || 'a'));
+const eatSum = (l) =>
+  `<div id="eats">${Object.keys(EAT)
+    .map((e) => [e, l.filter((i) => I[i].eat === e)])
+    .filter(([, m]) => m.length)
+    .map(
+      ([e, m]) =>
+        `<div><small class="eat e-${e}">${EAT[e]}</small><span>${m.map((i) => I[i].n + (I[i].gap ? ` (${I[i].gap})` : '')).join(', ')}</span></div>`,
+    )
+    .join('')}</div>`;
 const mixShort = (x) => (x.mix ? `<small class="mix">${DROP}น้ำ ${x.mix.ml} มล.</small>` : '');
 const mixLine = (x) => (x.mix ? `<small class="mix">${DROP}${x.mix.water} ${x.mix.ml} มล.</small>` : '');
 const mixFull = (x) =>
@@ -818,10 +832,10 @@ function render() {
       ? `ช่วง${q.n}ไม่มีอาหารเสริม`
       : `ชุด${q.n}เรียบร้อย${more.length ? ` +${more.length}` : ''} <u>${seeI ? 'ซ่อน' : 'ดูหรือแก้'}</u>`;
   const opt = q.opt.filter((i) => has(cur, i) || (d.lift && left(i) !== 0 && (i !== 'z' || zinc() < 3)));
-  $('items').innerHTML = [...q.core, ...opt]
+  $('items').innerHTML = [...byEat(q.core), ...opt]
     .map((i) => {
       const on = has(cur, i);
-      return `<button id="it-${i}" data-i="${i}" class="${on ? 'on' : ''} ${q.opt.includes(i) ? 'opt' : ''}" aria-pressed="${on}">${icon(i)}<span><b>${I[i].n}</b><small>${on ? 'กินแล้ว' : I[i].d}</small>${mixShort(I[i])}</span></button>`;
+      return `<button id="it-${i}" data-i="${i}" class="${on ? 'on' : ''} ${q.opt.includes(i) ? 'opt' : ''}" aria-pressed="${on}">${icon(i)}<span><b>${I[i].n}</b><small>${on ? 'กินแล้ว' : I[i].d}</small>${mixShort(I[i])}${eatTag(I[i])}</span></button>`;
     })
     .concat(
       more.map(
@@ -1058,7 +1072,7 @@ function week() {
         `<em>${opt ? 'วันเวท' : 'ทุกวัน'}</em> ครั้งละ ${x.u} ${x.unit}`,
         (w) => (ks.includes(w + i) ? btn(w + i, x.u, x.n) : ''),
         !ks.length,
-        mixLine(x),
+        mixLine(x) + eatTag(x),
       ),
     );
   }
@@ -1091,6 +1105,7 @@ function week() {
       .join('')}</div>` +
     (must.length + lift.length + rest.length
       ? `<div id="pt"><h2>${label}</h2><p>${!a ? 'ไม่มีอะไรต้องกิน' : n < 0 ? `ต้องกิน ${a} ครั้ง` : c === a ? 'กินครบแล้ว' : `กินแล้ว <b>${c}</b> จาก ${a} ครั้ง`}</p></div>` +
+        eatSum(items.filter(uses)) +
         `<table><thead><tr><td></td>${slots.map((k) => `<th scope="col" class="d-${k}">${NAME[k]}</th>`).join('')}</tr></thead>` +
         group('', must) +
         group('กินเพิ่มจากแผน', xs) +
@@ -1189,7 +1204,7 @@ function stock() {
       return (
         `<div class="r ${low(o) ? 'low' : ''}"><button class="hd" id="h-${i}" data-o="${i}" aria-expanded="${op}">${jar(i, l == null ? 0.5 : q.f)}<span><b>${x.n}</b>${l || (op && l != null) ? `<strong>เหลือ${e ? 'ราว' : ''} ${remain(i, l)}</strong>${parts(i, l, q, op)}` : ''}<small>${t}</small>${x.box ? `<small class="pg">1 ${x.pk} มี ${qty(i, x.box)}</small>` : ''}</span><span class="n">${l == null ? '' : (dl ?? l) + `<small>${dl != null ? 'วัน' : 'ครั้ง'}</small>`}</span></button>` +
         (op
-          ? `<div class="ed">${usedList(i)}${mixFull(x)}${i === 'dx' ? `<p>${l ? `ถ้ากินครบชุดเสมอ จะเหลือฟอยล์สีละ ${Math.round(l / 3)} เม็ด ` : ''}ฉลากแนะนำเก็บในตู้เย็นหลังเปิด</p>` : i === 'c' ? '<p>กินวันละ 1 เม็ดตามฉลาก</p>' : ''}${x.box ? `<p>${x.pk}ที่เปิดอยู่เหลือประมาณไหน${x.per ? ` (กินวันละ ${qty(i, x.per)})` : ''}</p>${lv}<div class="ln">ยังไม่เปิด ${st} ${x.pk}</div>` : ''}
+          ? `<div class="ed">${eatFull(x)}${usedList(i)}${mixFull(x)}${i === 'dx' ? `<p>${l ? `ถ้ากินครบชุดเสมอ จะเหลือฟอยล์สีละ ${Math.round(l / 3)} เม็ด ` : ''}ฉลากแนะนำเก็บในตู้เย็นหลังเปิด</p>` : i === 'c' ? '<p>กินวันละ 1 เม็ดตามฉลาก</p>' : ''}${x.box ? `<p>${x.pk}ที่เปิดอยู่เหลือประมาณไหน${x.per ? ` (กินวันละ ${qty(i, x.per)})` : ''}</p>${lv}<div class="ln">ยังไม่เปิด ${st} ${x.pk}</div>` : ''}
    <div class="ln">${x.box ? '' : `<button class="pill" id="z-${i}" data-z="${i}">หมดแล้ว</button>`}<label>หรือใส่เลขตรง ๆ <input id="st-${i}" data-i="${i}" type="number" min="0" max="9999" inputmode="numeric" value="${l ?? ''}"> ${x.unit}</label></div>${isOwn(i) ? `<div class="ln"><button class="pill" id="ow-${i}" data-own="${i}">แก้ไขหรือเลิกกิน</button></div>` : ''}</div>`
           : '') +
         `</div>`
