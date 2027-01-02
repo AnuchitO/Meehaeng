@@ -1,6 +1,7 @@
 // ข้อมูลที่ sync และสำรองได้ พร้อมตรวจความถูกต้อง และรวมข้อมูลจากหลายเครื่อง
 import { cleanMenu } from './dish.js';
 import { cleanNu } from './food.js';
+import { cleanOrd, cleanSop, laterOrd } from './sop.js';
 import { I, S, SLOTS, cleanOwn, cleanPlan, isOwn, plainName, round2 } from './catalog.js';
 
 const DAY = /^\d{4}-\d\d-\d\d$/;
@@ -20,6 +21,8 @@ const FIELDS = [
   'own',
   'plan',
   'menu',
+  'sop',
+  'ord',
 ];
 // รายการในแอป หรือที่กรอกเองซึ่งมากับข้อมูลชุดเดียวกัน
 const item = (own) => (i) => (isOwn(i) ? Object.hasOwn(own, i) : Object.hasOwn(I, i));
@@ -98,6 +101,11 @@ export function clean(o) {
   if (Object.keys(plan).length) out.plan = plan;
   const menu = cleanMenu(o.menu);
   if (menu) out.menu = menu;
+  const box = (i) => has(i) && !!(own[i] || I[i]).box && !own[i]?.f,
+    sop = cleanSop(o.sop, box),
+    ord = cleanOrd(o.ord, box);
+  if (Object.keys(sop).length) out.sop = sop;
+  if (ord) out.ord = ord;
   for (const [k, d] of Object.entries(o.days)) {
     if (!DAY.test(k) || !obj(d) || !obj(d.t)) return null;
     out.days[k] = cleanDay(d, has);
@@ -232,6 +240,9 @@ export function merge(base, local, remote) {
   if (local.meds || remote.meds) out.meds = each(b.meds, local.meds, remote.meds, side);
   if (local.plan || remote.plan) out.plan = each(b.plan, local.plan, remote.plan, side);
   if (local.menu || remote.menu) out.menu = each(b.menu, local.menu, remote.menu, side);
+  if (local.sop || remote.sop) out.sop = each(b.sop, local.sop, remote.sop, side);
+  const ord = three(b.ord, local.ord, remote.ord, laterOrd);
+  if (ord) out.ord = ord;
   // ของที่กรอกเองไม่เคยถูกลบ แค่เลิกใช้ เพื่อให้ประวัติเดิมยังมีชื่อ
   if (local.own || remote.own) out.own = { ...local.own, ...remote.own, ...each(b.own, local.own, remote.own, side) };
   const u = three(b.use, local.use, remote.use, (l, r) =>

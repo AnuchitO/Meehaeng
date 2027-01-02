@@ -51,6 +51,7 @@ import {
   slotOf,
   xFood,
 } from './intake.js';
+import { TIMES, costOf, lastDay, roundNeed, roundOf, turn } from './sop.js';
 import { onSwipe } from './swipe.js';
 import { FOOD, GAPS, WHEN, activeOn, dosesOn, esc, hhmm, planDay, tabOf, timeOf, waitUntil } from './meds.js';
 import { SYNC } from './config.js';
@@ -91,6 +92,8 @@ let s = { start: key(), days: {}, stock: {}, draft: '', log: [] };
 try {
   const o = JSON.parse(store.getItem('imm1'));
   if (o && o.days) s = { ...s, ...o };
+  // ข้อมูลที่มีก่อนรุ่น 0.22: ใช้ SOP ที่สมัครไว้ตั้งแต่ ธ.ค. 2569 แก้เองได้ที่หน้าของ
+  if (s.ob && !s.sop && s.start <= '2027-01-02') s.sop = { dx: '2026-12', c: '2026-12', q: '2026-12', k: '2026-12' };
 } catch {}
 const save = () => {
   try {
@@ -146,7 +149,7 @@ const has = (sl, id) => !!day().t[sl + id];
 let redo = [],
   acted = false,
   offer = '';
-const EMPTY = { use: null, meds: {}, own: {}, plan: {}, menu: {}, okf: 0, oky: '' };
+const EMPTY = { use: null, meds: {}, own: {}, plan: {}, menu: {}, sop: {}, ord: null, okf: 0, oky: '' };
 const snap = () =>
   JSON.stringify({
     start: s.start,
@@ -158,6 +161,8 @@ const snap = () =>
     own: s.own || {},
     plan: s.plan || {},
     menu: s.menu || {},
+    sop: s.sop || {},
+    ord: s.ord || null,
     okf: s.okf || 0,
     oky: s.oky || '',
   });
@@ -170,8 +175,12 @@ const push = () => {
 // มีข้อมูลจากอีกเครื่องเข้ามา: เติมของใหม่ลงในประวัติด้วย จะได้ยังย้อนกลับได้โดยไม่ลบของที่อีกเครื่องจด
 const rebase = (before, now) => {
   const move = (h) => {
-    const { start, days, stock, log, use, meds, own, plan, menu, okf, oky } = merge(before, shared(JSON.parse(h)), now);
-    const x = { start, days, stock, log, use, meds, own, plan, menu, okf, oky };
+    const { start, days, stock, log, use, meds, own, plan, menu, sop, ord, okf, oky } = merge(
+      before,
+      shared(JSON.parse(h)),
+      now,
+    );
+    const x = { start, days, stock, log, use, meds, own, plan, menu, sop, ord, okf, oky };
     for (const k in x) if (x[k] === undefined) delete x[k];
     return JSON.stringify({ ...EMPTY, ...x });
   };
@@ -1052,13 +1061,12 @@ const split = (id) => {
   return { sealed: x, f: (l - x * b) / b };
 };
 const LV = [
-    [1, 'เต็ม'],
-    [0.75, '¾'],
-    [0.5, 'ครึ่ง'],
-    [0.25, '¼'],
-    [0.1, 'ก้นขวด'],
-  ],
-  SOP = ['p', 'dx', 'k'];
+  [1, 'เต็ม'],
+  [0.75, '¾'],
+  [0.5, 'ครึ่ง'],
+  [0.25, '¼'],
+  [0.1, 'ก้นขวด'],
+];
 const th = (d, o = { day: 'numeric', month: 'short' }) => d.toLocaleDateString('th-TH', o).replace(/ /g, '\u00a0');
 const plus = (n) => {
   const d = new Date();
@@ -1067,28 +1075,18 @@ const plus = (n) => {
   return d;
 };
 const daysLeft = (id) => (I[id].per && left(id) != null ? Math.floor(left(id) / I[id].per) : null);
+// รอบสั่งตามเดือนของ SOP: ตัวที่สมัครไว้สั่งเดือนละ 1 เพิ่มเฉพาะเดือนที่ไม่พอกิน
 function plan() {
-  const t = plus(0),
-    m = today.slice(0, 7),
-    got =
-      s.log.some((x) => !x.auto && x.d.startsWith(m) && Object.keys(x.q).some((i) => !isMeal(i))) ||
-      (!s.log.some((x) => !x.auto) && s.start.slice(0, 7) >= m);
-  const a = new Date(t.getFullYear(), t.getMonth() + (got ? 1 : 0), 1, 12),
-    end = new Date(a.getFullYear(), a.getMonth() + 1, 8, 12),
-    span = Math.round((end - t) / 864e5);
-  const q = {};
-  for (const [i, x] of Object.entries(I))
-    if (x.box && uses(i) && !x.f)
-      q[i] = Math.max(
-        SOP.includes(i) ? 1 : 0,
-        x.per ? Math.ceil(Math.max(0, x.per * (span - waitDays()) - left(i)) / x.box) : 0,
-      );
-  const due = Math.min(
-    ...Object.keys(q)
-      .filter((i) => q[i] && I[i].per)
-      .map(daysLeft),
-  );
-  return { q, a, due };
+  const R = roundOf(today, s.ord),
+    items = Object.entries(I)
+      .filter(([i, x]) => x.box && uses(i) && !x.f)
+      .map(([i, x]) => ({ i, box: x.box, per: x.per, left: left(i) })),
+    { q, need } = roundNeed(items, { m: R.m, today, wait: waitDays(), sop: s.sop });
+  if (R.sent) for (const { i } of items) q[i] = s.ord.q[i] || 0;
+  const first = Object.keys(q)
+    .filter((i) => q[i] && I[i].per)
+    .sort((x, y) => daysLeft(x) - daysLeft(y))[0];
+  return { ...R, q, need, first, due: first ? daysLeft(first) : Infinity, nth: (i) => turn(s.sop?.[i], R.m) };
 }
 // กินบ่อยแค่ไหน เป็นคำสั้น ๆ
 const DAYS = [1, 2, 3, 4, 5, 6, 0];
@@ -1309,6 +1307,75 @@ const mealRow = ({ i, x, l }, op) =>
    <div class="ln"><label>หรือใส่เลขตรง ๆ <input id="st-${i}" data-i="${i}" type="number" min="0" max="9999" step="any" inputmode="decimal" value="${l ?? ''}"> ${x.unit}</label></div><div class="ln"><button class="pill" id="ow-${i}" data-own="${i}">${x.nu ? 'แก้ไขหรือเลิกกิน' : 'เติมสารอาหาร แก้ไข หรือเลิกกิน'}</button></div></div>`
       : ''
   }</div>`;
+let sopOpen = false;
+function orderCard() {
+  const P = plan(),
+    Q = P.sent ? P.q : { ...P.q, ...ordQ },
+    on = Object.keys(Q).filter((i) => Q[i] > 0),
+    sum = on.reduce((a, i) => a + costOf(I[i].pr, Q[i], P.nth(i)), 0),
+    noPrice = on.filter((i) => !I[i].pr),
+    d = new Date(P.m + '-01T12:00'),
+    mon = d.toLocaleDateString('th-TH', { month: 'long' }),
+    end = th(new Date(lastDay(P.m) + 'T12:00')),
+    subs = Object.keys(Q).filter((i) => P.nth(i)),
+    due = P.first && `${I[P.first].n}หมด ${th(plus(P.due + waitDays()))}`,
+    lead = P.sent
+      ? 'สั่งแล้ว รอของมาถึง'
+      : !P.open
+        ? `เปิดให้สั่ง ${th(d)} ถึง ${end}`
+        : `สั่งภายใน ${end}${subs.length ? ' ถ้าข้ามเดือนนี้ SOP จะหยุด' : ''}`,
+    note = (i) => {
+      const k = P.nth(i),
+        more = Q[i] - 1;
+      if (!k) return s.sop?.[i] && s.sop[i] < P.m ? `SOP ครบ ${TIMES} ครั้งแล้ว` : '';
+      if (!Q[i]) return 'ไม่สั่งเดือนนี้ SOP จะหยุด';
+      return `SOP ครั้งที่ ${k} จาก ${TIMES}${k === TIMES ? ' ลด 40%' : ''}${more ? ` และซื้อเพิ่ม ${more}` : !P.sent && I[i].per && !P.need[i] ? ' ของยังพอ สั่งเพื่อรักษาสิทธิ์' : ''}`;
+    };
+  $('jo').hidden = all;
+  $('jo').textContent = P.sent ? `รอบ${mon} รอของมาถึง` : `รอบ${mon}สั่ง ${on.length} อย่าง`;
+  $('ord').innerHTML =
+    `<div><h3>รอบ${mon}${P.sent ? '' : 'ควรสั่ง'}</h3><p>${lead}${P.sent || !due ? '' : `<br>${P.due > 5 ? due : `${due} สั่งได้เลย`}`}</p>${Object.keys(
+      Q,
+    )
+      .filter((i) => Q[i] > 0 || (!P.sent && (i in ordQ || P.nth(i))))
+      .map(
+        (i) =>
+          `<div class="o">${icon(i)}<span>${I[i].n}<small>${I[i].pg}</small>${note(i) ? `<small class="sn">${note(i)}</small>` : ''}</span>${P.sent ? `<b>${Q[i]} ${I[i].pk}</b>` : `<span class="st"><button id="om-${i}" data-q="${i}" data-v="-1" aria-label="ลด ${I[i].n}">−</button><b>${Q[i]}</b><button id="oa-${i}" data-q="${i}" data-v="1" aria-label="เพิ่ม ${I[i].n}">+</button></span>`}</div>`,
+      )
+      .join('')}${
+      P.sent
+        ? ''
+        : `<div class="ln">${Object.keys(Q)
+            .filter((i) => !Q[i] && !(i in ordQ) && !P.nth(i))
+            .map(
+              (i) =>
+                `<button class="pill" style="background:#ffffff90" id="oa-${i}" data-q="${i}" data-v="1">+ ${I[i].n}</button>`,
+            )
+            .join('')}</div>`
+    }</div>
+  <div style="align-self:end"><p>${sum || !noPrice.length ? `ราว ${sum.toLocaleString('th-TH')} บาท ตามราคาเว็บ 29 ธ.ค. 2569${noPrice.length ? ` ไม่รวม ${names(noPrice)}` : ''}` : 'ยังไม่มีราคาของรอบนี้'}</p>${
+    P.sent
+      ? `<button class="go" id="got">ของมาถึงแล้ว เติมให้เลย</button>${P.m === today.slice(0, 7) ? '<button class="pill" id="unsent">ยังไม่ได้สั่ง แก้รายการ</button>' : ''}`
+      : P.open
+        ? `<button class="go" id="sent" ${on.length ? '' : 'disabled'}>สั่งแล้ว</button><button class="pill" id="got" ${on.length ? '' : 'disabled'}>ของมาถึงแล้ว เติมให้เลย</button>`
+        : ''
+  }${
+    P.sent
+      ? ''
+      : `<button class="pill" id="sopb" aria-expanded="${sopOpen}">SOP ที่สมัครไว้ ${subs.length} ตัว</button>${
+          sopOpen
+            ? `<p>แตะตัวที่สมัคร SOP แบบ ${TIMES} เดือนไว้ในเว็บ Amway ตัวที่แตะใหม่จะนับ${mon}เป็นครั้งที่ 1</p><div class="ln">${Object.keys(
+                Q,
+              )
+                .map(
+                  (i) =>
+                    `<button class="pill sp" id="sp-${i}" data-sop="${i}" aria-pressed="${!!P.nth(i)}">${P.nth(i) ? '✓ ' : ''}${I[i].n}</button>`,
+                )
+                .join('')}</div>`
+            : ''
+        }`
+  }</div>`;
+}
 function stock() {
   const L = Object.entries(I)
     .map(([i, x]) => ({ i, x, l: left(i), dl: daysLeft(i) }))
@@ -1364,31 +1431,7 @@ function stock() {
       );
     }).join('') +
     (all ? '<button class="go" id="done">เสร็จแล้ว</button>' : '');
-  const P = plan(),
-    Q = { ...P.q, ...ordQ },
-    sum = Object.entries(Q).reduce((a, [i, n]) => a + n * I[i].pr, 0),
-    noPrice = Object.keys(Q).filter((i) => Q[i] > 0 && !I[i].pr),
-    mon = P.a.toLocaleDateString('th-TH', { month: 'long' });
-  $('jo').hidden = all;
-  $('jo').textContent = `รอบ${mon}สั่ง ${Object.values(Q).filter((n) => n > 0).length} อย่าง`;
-  $('ord').innerHTML =
-    `<div><h3>รอบ${mon}ควรสั่ง</h3><p>${P.due > 5 ? `ให้ของถึงก่อน ${th(plus(P.due + waitDays()))}` : 'มีตัวที่ใกล้หมด สั่งได้เลย'} แอปคิดจากที่คุณกินจริง</p>${Object.keys(
-      Q,
-    )
-      .filter((i) => Q[i] > 0 || i in ordQ)
-      .map(
-        (i) =>
-          `<div class="o">${icon(i)}<span>${I[i].n}<small style="display:block;font-size:14px;line-height:1.2">${I[i].pg}</small></span><span class="st"><button id="om-${i}" data-q="${i}" data-v="-1" aria-label="ลด ${I[i].n}">−</button><b>${Q[i]}</b><button id="oa-${i}" data-q="${i}" data-v="1" aria-label="เพิ่ม ${I[i].n}">+</button></span></div>`,
-      )
-      .join('')}
-  <div class="ln">${Object.keys(Q)
-    .filter((i) => !Q[i] && !(i in ordQ))
-    .map(
-      (i) =>
-        `<button class="pill" style="background:#ffffff90" id="oa-${i}" data-q="${i}" data-v="1">+ ${I[i].n}</button>`,
-    )
-    .join('')}</div></div>
-  <div style="align-self:end"><p>${sum || !noPrice.length ? `ราว ${sum.toLocaleString('th-TH')} บาท ตามราคาเว็บ 29 ธ.ค. 2569${noPrice.length ? ` ไม่รวม ${names(noPrice)}` : ''}` : 'ยังไม่มีราคาของรอบนี้'}</p><button class="go" id="got" ${Object.values(Q).some((n) => n > 0) ? '' : 'disabled'}>ของมาถึงแล้ว เติมให้เลย</button></div>`;
+  orderCard();
   $('hl').innerHTML = s.log.length
     ? s.log
         .map((x, n) => ({ x, n }))
@@ -2705,15 +2748,45 @@ $('stock').onclick = (e) => {
 $('ord').onclick = (e) => {
   const b = e.target.closest('button');
   if (!b) return;
-  const P = plan().q;
+  const R = plan(),
+    P = R.q;
+  if (b.id === 'sopb') {
+    sopOpen = !sopOpen;
+    stock();
+    return $('sopb').focus({ preventScroll: true });
+  }
+  if (b.dataset.sop) {
+    const i = b.dataset.sop,
+      sop = { ...s.sop };
+    push();
+    if (R.nth(i)) delete sop[i];
+    else sop[i] = R.m;
+    s.sop = sop;
+    delete ordQ[i];
+    return put(R.nth(i) ? `${I[i].n} ไม่มี SOP แล้ว` : `${I[i].n} นับเป็น SOP แล้ว`, b.id);
+  }
+  if (b.id === 'unsent') {
+    push();
+    ordQ = Object.fromEntries(Object.keys(P).map((i) => [i, P[i]]));
+    s.ord = null;
+    return put('แก้รายการได้เลย', 'sent');
+  }
   if (b.dataset.q) {
     const i = b.dataset.q;
     ordQ[i] = Math.max(0, Math.min(9, (ordQ[i] ?? P[i]) + +b.dataset.v));
     stock();
     return $(b.id)?.focus({ preventScroll: true });
   }
-  const q = Object.fromEntries(Object.entries({ ...P, ...ordQ }).filter((x) => x[1] > 0));
+  const q = Object.fromEntries(Object.entries(R.sent ? P : { ...P, ...ordQ }).filter((x) => x[1] > 0));
   push();
+  s.ord = b.id === 'sent' ? { m: R.m, q } : { m: R.m, q, in: 1 };
+  if (b.id === 'sent') {
+    ordQ = {};
+    block = e.timeStamp + 1200;
+    put('จดว่าสั่งแล้ว ของมาถึงเมื่อไหร่ค่อยกดเติม', 'got');
+    bEl = $('got');
+    return;
+  }
   Object.entries(q).forEach(([i, n]) => addLeft(i, n * I[i].box));
   s.log.push({ d: today, q });
   s.okf = 1;
@@ -2784,7 +2857,7 @@ $('wk').onclick = (e) => {
 $('jo').onclick = () => {
   free = true;
   $('ord').scrollIntoView({ behavior: SM });
-  $('got').focus({ preventScroll: true });
+  ($('sent') || $('got') || $('sopb')).focus({ preventScroll: true });
 };
 $('f1').onclick = () => {
   push();
@@ -2821,7 +2894,7 @@ $('br').onclick = () => {
     return;
   }
   push();
-  s = { ...s, use: null, meds: {}, own: {}, plan: {}, menu: {}, ...c, okf: 1 };
+  s = { ...s, use: null, meds: {}, own: {}, plan: {}, menu: {}, sop: {}, ord: null, ...c, okf: 1 };
   $('bt').value = '';
   $('bm').textContent = '';
   seq = [];
@@ -3009,7 +3082,7 @@ const sync = createSync(
     get: () => shared(s),
     set: (v) => {
       const old = shared(s);
-      const { start, days, stock, log, use, name, goal, kg, cm, okf, oky, meds, own, plan, menu } = v;
+      const { start, days, stock, log, use, name, goal, kg, cm, okf, oky, meds, own, plan, menu, sop, ord } = v;
       s = {
         ...s,
         start,
@@ -3027,6 +3100,8 @@ const sync = createSync(
         own: own || {},
         plan: plan || {},
         menu: menu || {},
+        sop: sop || {},
+        ord: ord || null,
       };
       // ย้อนกลับข้ามการ sync จะลบของที่อีกเครื่องจดไว้ จึงเริ่มประวัติใหม่
       rebase(old, shared(s));
@@ -3151,7 +3226,7 @@ async function useDrive(f) {
       const c = f.data && (await sync.open(f.code, f.data).catch(() => null));
       if (!c) return snackNow('รหัสใน Google เปิดข้อมูลไม่ได้แล้ว');
       const now = merge(null, shared(s), c);
-      s = { ...s, use: null, meds: {}, own: {}, plan: {}, menu: {}, ...now };
+      s = { ...s, use: null, meds: {}, own: {}, plan: {}, menu: {}, sop: {}, ord: null, ...now };
       if (!sync.on) await sync.create();
       snackNow('กู้ข้อมูลจากสำเนาใน Google แล้ว');
     }
@@ -5090,7 +5165,7 @@ store.onChange((k, text) => {
     const o = JSON.parse(text),
       old = shared(s);
     if (!clean(o)) return;
-    s = { ...s, use: null, meds: {}, own: {}, plan: {}, menu: {}, ...o, draft: s.draft };
+    s = { ...s, use: null, meds: {}, own: {}, plan: {}, menu: {}, sop: {}, ord: null, ...o, draft: s.draft };
     rebase(old, shared(s));
     lastN = lastOk = null;
     render();

@@ -1447,6 +1447,37 @@ footer {
   min-height: 50px;
   font-size: 16px;
 }
+.o small {
+  display: block;
+  font-size: 14px;
+  line-height: 1.2;
+}
+.o {
+  padding: 5px 0;
+}
+#ord .go {
+  margin-top: 8px;
+}
+.o .sn {
+  margin-top: 3px;
+  font-weight: 600;
+}
+#ord .go + .pill,
+#ord #sopb {
+  width: 100%;
+  margin-top: 8px;
+  background: #ffffff90;
+}
+#ord #sopb + p {
+  margin: 10px 0 6px;
+}
+.sp {
+  background: #ffffff90;
+}
+.sp[aria-pressed='true'] {
+  background: var(--ink);
+  color: #fff;
+}
 .o svg.i {
   width: 30px;
   height: 30px;

@@ -21,6 +21,7 @@ const SHELL = [
   'js/push.js',
   'js/remind.js',
   'js/scan.js',
+  'js/sop.js',
   'js/state.js',
   'js/swipe.js',
   'js/sync.js',

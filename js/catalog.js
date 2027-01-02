@@ -92,7 +92,7 @@ export const I = {
     u: 1,
     pg: '1 กล่อง 30 ซอง',
     pk: 'กล่อง',
-    pr: 0,
+    pr: 1650,
     box: 30,
     full: 30,
     per: 1,
