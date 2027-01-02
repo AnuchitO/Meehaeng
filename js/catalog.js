@@ -105,7 +105,7 @@ export const I = {
     eat: 'a',
     gap: '2 ชม.',
     tip: 'เว้นจากข้าวประมาณ 2 ชม. ดูดซึมดีที่สุด ถ้าคลื่นไส้ให้กินพร้อมข้าวแทน',
-    d: '1 เม็ด ไม่บังคับ',
+    d: '1 เม็ด',
     u: 1,
     full: null,
     unit: 'เม็ด',
@@ -115,7 +115,7 @@ export const I = {
     n: 'BodyKey',
     eat: 'n',
     tip: 'ใช้แทนมื้ออาหารได้ 1 มื้อ',
-    d: '1 ซอง ไม่บังคับ',
+    d: '1 ซอง',
     u: 1,
     pg: '1 กล่อง 14 ซอง ซองละ 51 กรัม รวม 714 กรัม',
     pk: 'กล่อง',
@@ -189,12 +189,15 @@ export const plainName = (t) =>
     .trim()
     .slice(0, 30)
     .trim();
+// ช่วงเวลาของวัน เรียงตามเวลา a = วันนั้นต้องกิน แต่ยังไม่กำหนดว่าเวลาไหน
+export const SLOTS = ['m', 'l', 'n', 'e'];
+export const ORDER = 'mlnea';
 export function cleanOwn(all) {
   const out = {};
   for (const [id, o] of Object.entries(all || {})) {
     if (!isOwn(id) || !o || typeof o.n !== 'string') continue;
     const n = plainName(o.n);
-    const w = ['m', 'n', 'e'].filter((k) => Array.isArray(o.w) && o.w.includes(k));
+    const w = SLOTS.filter((k) => Array.isArray(o.w) && o.w.includes(k));
     const unit = typeof o.unit === 'string' ? plainName(o.unit).slice(0, 12) : '';
     const u = amount(o.u, unit, ['กรัม', 'มล.'].includes(unit) ? 5000 : 50);
     // ของกิน (f) ไม่อยู่ในแผนประจำวัน จดเมื่อกินจริง จึงไม่มีช่วงเวลา
@@ -230,27 +233,86 @@ export const setOwn = (all) => {
     };
   }
 };
-const ownIn = (k) => Object.keys(I).filter((id) => isOwn(id) && I[id].w.includes(k));
-
-const slot = (k, n, t, daily, extra) => ({
+// แผนของแต่ละตัว: w = ช่วงเวลา, q = บ่อยแค่ไหน 1 ทุกวัน, 2 วันเว้นวันนับจาก s, 'd' เฉพาะวันใน d (0 = อาทิตย์), 'l' เฉพาะวันเวท
+const BASE = {
+  p: { w: ['m', 'e'], q: 1 },
+  dx: { w: ['m', 'n'], q: 1 },
+  c: { w: ['m'], q: 1 },
+  b: { w: ['m'], q: 1 },
+  o: { w: ['m'], q: 1 },
+  q: { w: ['m'], q: 1 },
+  z: { w: ['n'], q: 'l' },
+  k: { w: ['e'], q: 'l' },
+};
+const NONE = { w: [], q: 1 };
+const DATE = /^\d{4}-\d\d-\d\d$/;
+export function cleanPlan(all, has = () => true) {
+  const out = {};
+  for (const [id, r] of Object.entries(all && typeof all === 'object' && !Array.isArray(all) ? all : {})) {
+    if (!has(id) || !r || !Array.isArray(r.w)) continue;
+    const w = r.w.includes('a') ? ['a'] : SLOTS.filter((k) => r.w.includes(k));
+    if (r.q === 2 && DATE.test(r.s)) out[id] = { w, q: 2, s: r.s };
+    else if (r.q === 'd' && Array.isArray(r.d)) {
+      const d = [0, 1, 2, 3, 4, 5, 6].filter((x) => r.d.includes(x));
+      if (d.length) out[id] = { w, q: 'd', d };
+    } else if (r.q === 1 || r.q === 'l') out[id] = { w, q: r.q };
+  }
+  return out;
+}
+let plans = {},
+  ctx = '';
+export const ruleOf = (id) => {
+  if (!I[id] || I[id].f) return NONE;
+  return plans[id] || BASE[id] || { w: I[id].w || [], q: 1 };
+};
+const utc = (date) => Date.parse(date + 'T00:00Z');
+// วันนั้นตรงกับแผนของตัวนี้ไหม วันเวทไม่นับ เพราะแผนรู้ล่วงหน้าไม่ได้
+export const dueOn = (id, date) => {
+  const r = ruleOf(id);
+  if (!r.w.length || r.q === 'l') return false;
+  if (r.q === 2) return date >= r.s && ((utc(date) - utc(r.s)) / 864e5) % 2 === 0;
+  return r.q !== 'd' || r.d.includes(new Date(utc(date)).getUTCDay());
+};
+// เรียกหลัง setOwn ทุกครั้ง เพราะจำนวนที่ใช้ต่อวันขึ้นกับแผน
+export const setPlan = (all, today) => {
+  plans = cleanPlan(all, (id) => Object.hasOwn(I, id));
+  ctx = today;
+  for (const id of Object.keys(I)) {
+    const r = ruleOf(id);
+    if (!I[id].f) I[id].per = I[id].u * r.w.length * { 1: 1, 2: 0.5, d: (r.d?.length || 0) / 7, l: 0 }[r.q];
+  }
+};
+const inSlot = (k) => Object.keys(I).filter((id) => uses(id) && ruleOf(id).w.includes(k));
+const slot = (k, n, t) => ({
   n,
   t,
-  get all() {
-    return [...daily, ...ownIn(k), ...extra];
-  },
   get core() {
-    return [...daily, ...ownIn(k)].filter(uses);
+    return inSlot(k).filter((id) => dueOn(id, ctx || '9999-12-31'));
   },
   get opt() {
-    return extra.filter(uses);
+    return inSlot(k).filter((id) => ruleOf(id).q === 'l');
   },
 });
 export const S = {
-  m: slot('m', 'เช้า', '09:00–10:00', ['p', 'dx', 'c', 'b', 'o', 'q'], []),
-  n: slot('n', 'บ่าย', '13:00–14:00', ['dx'], ['z']),
-  e: slot('e', 'เย็น', '18:30–19:30', ['p'], ['k']),
+  m: slot('m', 'เช้า', '09:00–10:00'),
+  l: slot('l', 'สาย', '11:00–12:00'),
+  n: slot('n', 'บ่าย', '13:00–14:00'),
+  e: slot('e', 'เย็น', '18:30–19:30'),
 };
-export const CORE = () => Object.keys(S).flatMap((k) => S[k].core.map((i) => k + i));
+// ไม่ใช่แท็บ จึงไม่โผล่ตอนวนทุกช่วง แต่ยังเรียก S.a ได้
+Object.defineProperty(S, 'a', { value: slot('a', 'ไม่กำหนดเวลา', ''), enumerable: false });
+export const byOrder = (keys) => {
+  const ids = Object.keys(I);
+  return [...new Set(keys)].sort(
+    (a, b) => ORDER.indexOf(a[0]) - ORDER.indexOf(b[0]) || ids.indexOf(a.slice(1)) - ids.indexOf(b.slice(1)),
+  );
+};
+export const CORE = (date = ctx || '9999-12-31') =>
+  [...ORDER].flatMap((k) =>
+    inSlot(k)
+      .filter((id) => dueOn(id, date))
+      .map((id) => k + id),
+  );
 
 // วันที่จดไว้ก่อนมีการเลือกรายการ นับด้วยชุดเดิม 7 อย่าง
 export const LEGACY = ['mp', 'mdx', 'mc', 'mb', 'mo', 'ndx', 'ep'];

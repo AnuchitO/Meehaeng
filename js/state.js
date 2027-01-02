@@ -1,9 +1,24 @@
 // ข้อมูลที่ sync และสำรองได้ พร้อมตรวจความถูกต้อง และรวมข้อมูลจากหลายเครื่อง
 import { cleanNu } from './food.js';
-import { I, S, cleanOwn, isOwn, plainName, round2 } from './catalog.js';
+import { I, S, SLOTS, cleanOwn, cleanPlan, isOwn, plainName, round2 } from './catalog.js';
 
 const DAY = /^\d{4}-\d\d-\d\d$/;
-const FIELDS = ['start', 'days', 'stock', 'log', 'use', 'name', 'goal', 'kg', 'cm', 'okf', 'oky', 'meds', 'own'];
+const FIELDS = [
+  'start',
+  'days',
+  'stock',
+  'log',
+  'use',
+  'name',
+  'goal',
+  'kg',
+  'cm',
+  'okf',
+  'oky',
+  'meds',
+  'own',
+  'plan',
+];
 // รายการในแอป หรือที่กรอกเองซึ่งมากับข้อมูลชุดเดียวกัน
 const item = (own) => (i) => (isOwn(i) ? Object.hasOwn(own, i) : Object.hasOwn(I, i));
 const dose = (k) => typeof k === 'string' && /^r[a-z0-9]{1,12}:[mnez]$/.test(k);
@@ -24,7 +39,7 @@ function cleanDay(d, has) {
   if (obj(d.x)) {
     const x = {};
     for (const [k, v] of Object.entries(d.x).slice(0, 40)) {
-      if (!/^e[a-z0-9]{1,14}$/.test(k) || !obj(v) || !['m', 'n', 'e'].includes(v.s) || !(+v.t > 0)) continue;
+      if (!/^e[a-z0-9]{1,14}$/.test(k) || !obj(v) || !SLOTS.includes(v.s) || !(+v.t > 0)) continue;
       if (typeof v.i === 'string' && has(v.i) && num(v.n, 0.01, 5000))
         x[k] = { i: v.i, n: round2(+v.n), s: v.s, t: +v.t };
       else if (typeof v.o === 'string' && plainName(v.o))
@@ -74,6 +89,8 @@ export function clean(o) {
   const own = cleanOwn(obj(o.own) ? o.own : {}),
     has = item(own);
   if (Object.keys(own).length) out.own = own;
+  const plan = cleanPlan(o.plan, (i) => has(i) && !own[i]?.f);
+  if (Object.keys(plan).length) out.plan = plan;
   for (const [k, d] of Object.entries(o.days)) {
     if (!DAY.test(k) || !obj(d) || !obj(d.t)) return null;
     out.days[k] = cleanDay(d, has);
@@ -202,6 +219,7 @@ export function merge(base, local, remote) {
     if (v !== undefined) out[k] = v;
   }
   if (local.meds || remote.meds) out.meds = each(b.meds, local.meds, remote.meds, side);
+  if (local.plan || remote.plan) out.plan = each(b.plan, local.plan, remote.plan, side);
   // ของที่กรอกเองไม่เคยถูกลบ แค่เลิกใช้ เพื่อให้ประวัติเดิมยังมีชื่อ
   if (local.own || remote.own) out.own = { ...local.own, ...remote.own, ...each(b.own, local.own, remote.own, side) };
   const u = three(b.use, local.use, remote.use, (l, r) =>

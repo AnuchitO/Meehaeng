@@ -15,7 +15,7 @@ test('ตัวที่กรอกเองเข้าชุดตามเ�
   assert.ok(!CORE().includes('mx1'), 'ยังไม่จด ยังไม่นับ');
   setUsed(['c', 'x1']);
   assert.deepEqual(CORE(), ['mc', 'mx1', 'ex1']);
-  assert.ok(S.e.all.includes('x1'));
+  assert.ok(S.e.core.includes('x1'));
   assert.equal(I.x1.per, 4);
   reset();
   assert.ok(!I.x1);

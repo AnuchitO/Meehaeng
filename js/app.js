@@ -7,7 +7,12 @@ import {
   I,
   S,
   CORE,
+  ORDER,
+  byOrder,
   cleanOwn,
+  dueOn,
+  ruleOf,
+  setPlan,
   LEGACY,
   coreOf,
   goalOf,
@@ -76,7 +81,10 @@ const save = () => {
   bellSoon();
 };
 // ตัวที่กำลังกรอกแต่ยังไม่ได้กดจด ก็ต้องแสดงได้
-const useOwn = () => setOwn({ ...s.own, ...(page === 'scan' || page === 'own' ? sc.own : null) });
+const useOwn = () => {
+  setOwn({ ...s.own, ...(page === 'scan' || page === 'own' ? sc.own : null) });
+  setPlan(s.plan, today);
+};
 let upNew = null,
   upLater = '',
   upAt = 0;
@@ -89,11 +97,30 @@ let cur = slotAt(),
   fresh = new Set(),
   forced = false,
   msg = '';
-const day = (k = today) => s.days[k] || { t: {}, lift: false, cof: 0 };
+// วันที่ยังไม่ได้จดอะไร ใช้แผนของวันนั้นเอง เพราะบางตัวไม่ได้กินทุกวัน
+const day = (k = today) => s.days[k] || { t: {}, lift: false, cof: 0, c: CORE(k) };
+const planFor = (d, date) => d.c || (Object.keys(d.t).length ? coreOf(d) : CORE(date));
+const coreIn = (k, d = day()) =>
+  coreOf(d)
+    .filter((q) => q[0] === k)
+    .map((q) => q.slice(1));
+// ตัวที่วันนี้ต้องกินแต่ไม่กำหนดเวลา และยังไม่ได้กิน
+const anyLeft = (d = day()) => coreIn('a', d).filter((i) => !d.t['a' + i]);
+// มีแท็บสายเฉพาะเมื่อมีของในช่วงนั้น
+const tabsNow = (d = day()) =>
+  Object.keys(S).filter(
+    (k) => k !== 'l' || coreIn(k, d).length || (d.lift && S.l.opt.length) || extras(d).some(([, x]) => x.s === 'l'),
+  );
+const slotNow = () => {
+  const t = new Date();
+  return t.getHours() * 60 + t.getMinutes() >= 630 && t.getHours() < 12 && tabsNow().includes('l') ? 'l' : slotAt(t);
+};
+// จดไว้ตอนไหน: ตัวที่ไม่กำหนดเวลาดูจากเวลาที่กดจด
+const slotOf = (k, t) => (k[0] !== 'a' ? k[0] : t > 1 ? slotAt(new Date(t)) : 'a');
 const edit = () => {
   const d = (s.days[today] ??= { t: {}, lift: false, cof: 0 });
   const mc = medsOf(d);
-  d.c ??= coreOf(d);
+  d.c ??= planFor(d, today);
   d.mc ??= mc;
   return d;
 };
@@ -102,7 +129,7 @@ const has = (sl, id) => !!day().t[sl + id];
 let redo = [],
   acted = false,
   offer = '';
-const EMPTY = { use: null, meds: {}, own: {}, okf: 0, oky: '' };
+const EMPTY = { use: null, meds: {}, own: {}, plan: {}, okf: 0, oky: '' };
 const snap = () =>
   JSON.stringify({
     start: s.start,
@@ -112,6 +139,7 @@ const snap = () =>
     use: s.use || null,
     meds: s.meds || {},
     own: s.own || {},
+    plan: s.plan || {},
     okf: s.okf || 0,
     oky: s.oky || '',
   });
@@ -124,8 +152,8 @@ const push = () => {
 // มีข้อมูลจากอีกเครื่องเข้ามา: เติมของใหม่ลงในประวัติด้วย จะได้ยังย้อนกลับได้โดยไม่ลบของที่อีกเครื่องจด
 const rebase = (before, now) => {
   const move = (h) => {
-    const { start, days, stock, log, use, meds, own, okf, oky } = merge(before, shared(JSON.parse(h)), now);
-    const x = { start, days, stock, log, use, meds, own, okf, oky };
+    const { start, days, stock, log, use, meds, own, plan, okf, oky } = merge(before, shared(JSON.parse(h)), now);
+    const x = { start, days, stock, log, use, meds, own, plan, okf, oky };
     for (const k in x) if (x[k] === undefined) delete x[k];
     return JSON.stringify({ ...EMPTY, ...x });
   };
@@ -138,7 +166,7 @@ const rebase = (before, now) => {
 };
 // ที่กินเพิ่มนอกแผน เรียงตามช่วงเวลา
 const extras = (d) =>
-  Object.entries(d.x || {}).sort(([, a], [, b]) => 'mne'.indexOf(a.s) - 'mne'.indexOf(b.s) || a.t - b.t);
+  Object.entries(d.x || {}).sort(([, a], [, b]) => ORDER.indexOf(a.s) - ORDER.indexOf(b.s) || a.t - b.t);
 // ของกินที่ผู้ใช้เพิ่มเอง เช่น ทูน่ากระป๋อง จดเมื่อกินจริง ไม่นับเป็นอาหารเสริม
 const isMeal = (i) => !!I[i]?.f;
 const supTimes = (d) => [
@@ -169,7 +197,12 @@ const addLeft = (id, u) => {
 };
 const zinc = () => {
   let c = 0;
-  for (let i = 1; i < 7; i++) if (day(key(ago(i))).t.nz || extras(day(key(ago(i)))).some(([, x]) => x.i === 'z')) c++;
+  for (let i = 1; i < 7; i++)
+    if (
+      Object.keys(day(key(ago(i))).t).some((q) => q.slice(1) === 'z') ||
+      extras(day(key(ago(i)))).some(([, x]) => x.i === 'z')
+    )
+      c++;
   return c;
 };
 const cofWait = () => {
@@ -187,7 +220,7 @@ const gap = () => {
 const editN = (n) => {
   const d = (s.days[key(ago(n))] ??= { t: {}, lift: false, cof: 0 });
   const mc = d.mc || (Object.keys(d.t).length ? [] : dosesOn(s.meds, key(ago(n))));
-  d.c ??= coreOf(d);
+  d.c ??= planFor(d, key(ago(n)));
   d.mc ??= mc;
   return d;
 };
@@ -199,7 +232,7 @@ let oneSeen = false,
   askOpen = false,
   seeI = false,
   page = 'today';
-const cnt = (d, sl) => S[sl].core.filter((i) => d.t[sl + i]).length;
+const cnt = (d, sl) => coreIn(sl, d).filter((i) => d.t[sl + i]).length;
 let opened = '';
 const openPack = (id) => {
   if (!I[id].box || isMeal(id) || left(id) !== 0) return;
@@ -248,10 +281,12 @@ const dropExtra = (n, id) => {
   if (!n && x.i) closePack(x.i);
 };
 // ที่จดของตัวนี้ไว้แล้วนอกแผนประจำวัน: ตัวไม่บังคับที่ติ๊กไว้ กับรายการกินเพิ่ม ใช้กันจดซ้ำ
+// ตัวที่ไม่ได้กินทุกวันหรือไม่กำหนดเวลา จดอีกช่วงมักหมายถึงครั้งเดียวกัน
+const loose = (i) => !isMeal(i) && (ruleOf(i).q !== 1 || ruleOf(i).w[0] === 'a');
 const loggedOf = (d, i) => [
   ...Object.keys(d.t)
     .filter((k) => k.slice(1) === i && !coreOf(d).includes(k))
-    .map((k) => ({ ref: 't' + k, s: k[0], n: I[i].u, t: d.t[k] })),
+    .map((k) => ({ ref: 't' + k, s: slotOf(k, d.t[k]), n: I[i].u, t: d.t[k] })),
   ...extras(d)
     .filter(([, x]) => x.i === i)
     .map(([id, x]) => ({ ref: 'x' + id, s: x.s, n: x.n, t: x.t })),
@@ -282,12 +317,13 @@ const doneOn = (n, k) => {
   const d = day(key(ago(n)));
   return !!(k.includes(':') ? d.r?.[k] : d.t[k]);
 };
+const nameIn = (k) => I[k.slice(1)].n + (k[0] === 'a' ? '' : ' ' + S[k[0]].n);
 const doseName = (k, d) =>
   k[0] === '+'
     ? `${extraName(d.x[k.slice(1)])} ${S[d.x[k.slice(1)].s].n} (เพิ่ม)`
     : k.includes(':')
       ? `${s.meds?.[k.split(':')[0]]?.n || 'ยา'} ${WHEN[k.slice(-1)]}`
-      : `${I[k.slice(1)].n} ${S[k[0]].n}`;
+      : nameIn(k);
 // บอกให้ชัดว่าการแตะเมื่อกี้เปลี่ยนอะไร เทียบก่อนกับหลัง
 const whatChanged = (before) => {
   const add = [],
@@ -486,6 +522,7 @@ const tree = (n) => {
 let lastN = null,
   lastOk = null;
 const GEAR = {
+  l: '<path d="M9 13h18v12a8 8 0 0 1-8 8h-2a8 8 0 0 1-8-8z" fill="#5f9e4a"/><path d="M27 17h3a4 4 0 0 1 0 9h-3" fill="none" stroke="#5f9e4a" stroke-width="3"/><path d="M14 9q-2-2 0-5M21 9q-2-2 0-5" stroke="#17293b" stroke-width="2.400" stroke-linecap="round" fill="none"/>',
   m: '<g stroke="#f0644a" stroke-width="3.600" stroke-linecap="round"><path d="M20 3v4M20 33v4M3 20h4M33 20h4M8 8l3 3M29 29l3 3M32 8l-3 3M11 29l-3 3"/></g><circle cx="20" cy="20" r="9.500" fill="#ff8a6b"/><path d="M14 18q2-5 6-5" stroke="#fff" stroke-width="2.200" stroke-linecap="round" fill="none" opacity=".8"/>',
   n: '<path d="M2 15q18-4 36 0" stroke="#17293b" stroke-width="2.500" fill="none"/><path d="M4 14h14q1 11-7 11t-7-11zM22 14h14q0 11-7 11t-7-11z" fill="#17293b"/><path d="M7 16h4l-3 5zM25 16h4l-3 5z" fill="#74d0f5"/>',
   e: '<path d="M10 20h20" stroke="#6b7c92" stroke-width="4"/><rect x="8" y="10" width="6" height="20" rx="2.500" fill="#4b5fc4"/><rect x="26" y="10" width="6" height="20" rx="2.500" fill="#4b5fc4"/><rect x="3" y="13" width="5" height="14" rx="2.200" fill="#7d90ea"/><rect x="32" y="13" width="5" height="14" rx="2.200" fill="#7d90ea"/>',
@@ -722,7 +759,8 @@ function progress() {
     (tn < N ? '<button id="g-all" data-k="all"><b>กินครบทั้งวัน</b></button>' : '') +
     coreOf(sd)
       .map(
-        (k) => `<button id="g-${k}" data-k="${k}" aria-pressed="${!!sd.t[k]}">${S[k[0]].n} ${I[k.slice(1)].n}</button>`,
+        (k) =>
+          `<button id="g-${k}" data-k="${k}" aria-pressed="${!!sd.t[k]}">${k[0] === 'a' ? '' : S[k[0]].n + ' '}${I[k.slice(1)].n}</button>`,
       )
       .join('') +
     extras(sd)
@@ -749,7 +787,7 @@ function progress() {
         ? 'ขาด ' +
           coreOf(sd)
             .filter((k) => !sd.t[k])
-            .map((k) => I[k.slice(1)].n + ' ' + S[k[0]].n)
+            .map(nameIn)
             .join(', ')
         : young
           ? 'แตะวันเพื่อดูหรือแก้ ช่องว่างคือวันที่ยังมาไม่ถึง'
@@ -771,7 +809,8 @@ function progress() {
       ? `วันที่กินเกือบครบให้คะแนนเฉลี่ย ${avg(hi).toFixed(1)} วันอื่น ${avg(lo).toFixed(1)} จาก 5 อาจมาจากการนอนหรือเรื่องอื่นด้วย`
       : 'จะไปอยู่ใต้ต้นของวันนั้น เป็นความรู้สึกของคุณเอง ไม่ใช่ผลตรวจสุขภาพ';
   $('rb').hidden = !span(1, 7, total).length;
-  $('rate').innerHTML = [...new Set(CORE().map((k) => k.slice(1)))]
+  $('rate').innerHTML = [...new Set([...CORE(), ...span(1, 7, coreOf).flat()].map((k) => k.slice(1)))]
+    .filter(uses)
     .map((i) => {
       const of = (d) => coreOf(d).filter((k) => k.slice(1) === i),
         a = span(1, 7, (d) => of(d).filter((k) => d.t[k]).length),
@@ -802,29 +841,44 @@ function hello() {
     if (last && g > 4.5 && H < 21) return `ห่างมื้อมา ${Math.floor(g)} ชม. แล้ว กินอะไรหน่อย`;
   }
   if (waitDays()) return `เริ่ม ${th(new Date(s.start + 'T12:00'))} อีก ${waitDays()} วัน เตรียมของไว้ก่อนนะ`;
+  const any = n ? [] : anyLeft(d);
+  if (any.length) return `เหลือ ${names(any)} กินเวลาไหนก็ได้`;
   if (!x.a) return 'ช่วงนี้ไม่มีอะไรต้องกิน พักได้เลย';
-  if (!n) return { m: 'ครบมื้อเช้า ได้พระอาทิตย์แล้ว', n: 'ครบมื้อบ่าย ได้แว่นกันแดดแล้ว', e: 'ครบมื้อเย็น ได้ดัมบ์เบลแล้ว' }[cur];
-  if (first?.kind === 'med' && cur === slotAt()) return `กิน${first.med.n} ก่อนเลย`;
+  if (!n)
+    return { m: 'ครบมื้อเช้า ได้พระอาทิตย์แล้ว', l: 'ครบช่วงสายแล้ว', n: 'ครบมื้อบ่าย ได้แว่นกันแดดแล้ว', e: 'ครบมื้อเย็น ได้ดัมบ์เบลแล้ว' }[
+      cur
+    ];
+  if (first?.kind === 'med' && cur === slotNow()) return `กิน${first.med.n} ก่อนเลย`;
   {
     const w = first && medWait();
     if (w) return `กินอาหารเสริมได้ตั้งแต่ ${clockOf(w.until)}`;
   }
-  if (cur !== 'e' && cofWait()) return `รอ Double X อีก ${cofWait()} นาทีนะ เพิ่งดื่มกาแฟ/ชา`;
-  if (cur === slotAt() && cur !== 'm') {
-    const w = ['m', 'n'].find((k) => k !== cur && tabCount(d, k).c < tabCount(d, k).a && (k === 'm' || cur === 'e'));
+  if (coreIn(cur).includes('dx') && !has(cur, 'dx') && cofWait())
+    return `รอ Double X อีก ${cofWait()} นาทีนะ เพิ่งดื่มกาแฟ/ชา`;
+  if (cur === slotNow() && cur !== 'm') {
+    const w = ['m', 'l', 'n'].find((k) => ORDER.indexOf(k) < ORDER.indexOf(cur) && tabCount(d, k).c < tabCount(d, k).a);
     if (w) return `${S[w].n}ยังขาด ${tabCount(d, w).a - tabCount(d, w).c} อย่าง ลืมจดไหม`;
   }
-  return { m: 'หิวแล้ว' + nm() + ' กินพร้อมมื้อเช้านะ', n: 'บ่ายแล้ว กินพร้อมของรองท้องนะ', e: 'เวทเสร็จหรือยัง ขอโปรตีนหน่อย' }[cur];
+  return {
+    m: 'หิวแล้ว' + nm() + ' กินพร้อมมื้อเช้านะ',
+    l: 'สายแล้ว อย่าลืมของช่วงนี้นะ',
+    n: 'บ่ายแล้ว กินพร้อมของรองท้องนะ',
+    e: 'เวทเสร็จหรือยัง ขอโปรตีนหน่อย',
+  }[cur];
 }
 function render() {
   useOwn();
   setUsed(s.use);
   setDoses(dosesOn(s.meds, today));
   const d = day(),
-    q = S[cur];
+    tabs = tabsNow(d);
+  if (!tabs.includes(cur)) cur = 'm';
+  const q = { n: S[cur].n, core: coreIn(cur), opt: S[cur].opt.filter((i) => !coreIn(cur).includes(i)) };
   $('stage').dataset.s = cur;
-  $('tabs').innerHTML = Object.entries(S)
-    .map(([k, x]) => {
+  $('tabs').classList.toggle('four', tabs.length > 3);
+  $('tabs').innerHTML = tabs
+    .map((k) => {
+      const x = S[k];
       const { c, a } = tabCount(d, k),
         xn = extras(d).filter(([, x]) => x.s === k).length,
         px = xn ? ` +${xn}` : '';
@@ -840,8 +894,17 @@ function render() {
   if (rest.length) seeI = false;
   // ของที่กินเพิ่มอยู่ในชุดเดียวกับของช่วงนั้น จะได้เห็นว่ากินอะไรไปแล้วบ้าง
   const more = extras(d).filter(([, x]) => x.s === cur);
+  // ไม่กำหนดเวลา: เห็นทุกแท็บจนกว่าจะกิน แล้วไปอยู่ในช่วงที่กิน
+  const any = [...new Set([...coreIn('a'), ...(d.lift ? S.a.opt : [])])].filter((i) => !d.t['a' + i]),
+    anyOn = Object.keys(d.t).filter((k) => k[0] === 'a' && [slotOf(k, d.t[k]), 'a'].includes(cur));
   $('items').hidden =
-    !rest.length && !seeI && !(more.length && !q.core.length) && !q.opt.some((i) => d.lift && !has(cur, i));
+    !rest.length &&
+    !seeI &&
+    !(more.length && !q.core.length) &&
+    !any.length &&
+    !q.opt.some((i) => d.lift && !has(cur, i));
+  // ชุดนี้ครบแล้ว เหลือแต่ตัวที่ไม่กำหนดเวลา ไม่ต้องกางของที่กินไปแล้วออกมาด้วย
+  const only = !rest.length && !seeI && q.core.length > 0 && any.length > 0;
   $('all').innerHTML = rest.length
     ? rest.length < q.core.length
       ? `กินที่เหลืออีก ${rest.length} อย่างแล้ว`
@@ -850,13 +913,17 @@ function render() {
       ? `ช่วง${q.n}ไม่มีอาหารเสริม`
       : `ชุด${q.n}เรียบร้อย${more.length ? ` +${more.length}` : ''} <u>${seeI ? 'ซ่อน' : 'ดูหรือแก้'}</u>`;
   const opt = q.opt.filter((i) => has(cur, i) || (d.lift && left(i) !== 0 && (i !== 'z' || zinc() < 3)));
-  $('items').innerHTML = [...byEat(q.core), ...opt]
+  const loose1 = (i, on) =>
+    `<button id="it-a-${i}" data-any="${i}" class="${on ? 'on' : 'opt'}" aria-pressed="${on}">${icon(i)}<span><b>${I[i].n}</b><small>${on ? 'กินแล้ว' : 'วันนี้ เวลาไหนก็ได้'}</small>${mixShort(I[i])}${eatTag(I[i])}</span></button>`;
+  $('items').innerHTML = (only ? [] : [...byEat(q.core), ...opt])
     .map((i) => {
       const on = has(cur, i);
-      return `<button id="it-${i}" data-i="${i}" class="${on ? 'on' : ''} ${q.opt.includes(i) ? 'opt' : ''}" aria-pressed="${on}">${icon(i)}<span><b>${I[i].n}</b><small>${on ? 'กินแล้ว' : I[i].d}</small>${mixShort(I[i])}${eatTag(I[i])}</span></button>`;
+      return `<button id="it-${i}" data-i="${i}" class="${on ? 'on' : ''} ${q.opt.includes(i) ? 'opt' : ''}" aria-pressed="${on}">${icon(i)}<span><b>${I[i].n}</b><small>${on ? 'กินแล้ว' : I[i].d + (q.opt.includes(i) ? ' ไม่บังคับ' : '')}</small>${mixShort(I[i])}${eatTag(I[i])}</span></button>`;
     })
+    .concat(any.map((i) => loose1(i, false)))
+    .concat(only ? [] : anyOn.map((k) => loose1(k.slice(1), true)))
     .concat(
-      more.map(
+      (only ? [] : more).map(
         ([id, x]) =>
           `<button id="it-${id}" data-x="${id}" class="on ex" aria-pressed="true">${x.i ? icon(x.i) : FD.rice}<span><b>${extraName(x)}</b><small>${['กินแล้ว', x.i && extraSub(x)].filter(Boolean).join(' ')}</small><small class="tagx">กินเพิ่ม</small></span></button>`,
       ),
@@ -870,7 +937,7 @@ function render() {
   $('redo').hidden = !redo.length;
   $('meal').innerHTML = mealCard(mealNow(), !rest.length);
   $('yest').style.order = rest.length ? 0 : 1;
-  $('ask').hidden = !(cur === 'e' && (cnt(d, 'e') || !S.e.core.length)) || (d.feel && !askOpen);
+  $('ask').hidden = !(cur === 'e' && (cnt(d, 'e') || !q.core.length)) || (d.feel && !askOpen);
   $('stage').hidden = page !== 'today';
   $('prog').hidden = page !== 'garden';
   $('shelf').hidden = page !== 'shelf';
@@ -881,13 +948,12 @@ function render() {
   $('med').hidden = page !== 'med';
   $('add').hidden = page !== 'add';
   $('own').hidden = page !== 'own';
+  $('menu').hidden = page !== 'menu';
+  if (page === 'menu') menuView();
   $('inst').hidden = page !== 'inst';
   if (page !== 'today') $('inb').hidden = true;
   upView();
-  document.body.classList.toggle(
-    'ob',
-    page === 'ob' || page === 'scan' || page === 'med' || page === 'own' || page === 'add' || page === 'inst',
-  );
+  document.body.classList.toggle('ob', ['ob', 'scan', 'med', 'own', 'add', 'menu', 'inst'].includes(page));
   if (page === 'scan') scanView();
   if (page === 'me') {
     me();
@@ -896,7 +962,7 @@ function render() {
   $('nav').style.setProperty(
     '--pg',
     page === 'today'
-      ? { m: '#a5e3d3', n: '#74d0f5', e: '#ffab8a' }[cur]
+      ? { m: '#a5e3d3', l: '#b9e4a6', n: '#74d0f5', e: '#ffab8a' }[cur]
       : { garden: '#d8f1fb', nut: '#f3f6fc', shelf: '#fff', me: '#e6f5ef' }[page],
   );
   for (const b of $('nav').firstElementChild.children)
@@ -904,6 +970,7 @@ function render() {
   if (page === 'nut') nutri();
   progress();
   if (!document.activeElement?.matches?.('#stock input')) stock();
+  askK();
   {
     const y = key(ago(1)),
       yd = day(y),
@@ -1009,6 +1076,22 @@ function plan() {
   );
   return { q, a, due };
 }
+// กินบ่อยแค่ไหน เป็นคำสั้น ๆ
+const DAYS = [1, 2, 3, 4, 5, 6, 0];
+const often = (i) => {
+  const r = ruleOf(i);
+  return !r.w.length
+    ? 'ไม่อยู่ในแผน'
+    : r.q === 2
+      ? 'วันเว้นวัน'
+      : r.q === 'l'
+        ? 'วันเวท'
+        : r.q === 'd' && r.d.length < 7
+          ? DAYS.filter((x) => r.d.includes(x))
+              .map((x) => DN[x])
+              .join(' ')
+          : 'ทุกวัน';
+};
 // หน้าของมีสองมุมมอง: กินเมื่อไร (ตาราง) กับ เหลือเท่าไร จำอันที่เลือกล่าสุดไว้
 const VKEY = 'imm1-shelf';
 let shelfV = 'plan';
@@ -1028,11 +1111,11 @@ const dosesFor = (n) => {
   const date = key(ago(n)),
     d = s.days[date];
   if (date < s.start && n) return [];
-  if (n < 0) return [...CORE(), ...dosesOn(s.meds, date)];
+  if (n < 0) return [...CORE(date), ...dosesOn(s.meds, date)];
   if (!n) return [...coreOf(day()), ...medsOf(day())];
   return d
     ? [...coreOf(d), ...(d.mc || (Object.keys(d.t).length ? [] : dosesOn(s.meds, date)))]
-    : [...CORE(), ...dosesOn(s.meds, date)];
+    : [...CORE(date), ...dosesOn(s.meds, date)];
 };
 function week() {
   const n = planN,
@@ -1041,16 +1124,23 @@ function week() {
     done = (k) => n >= 0 && doneOn(n, k),
     items = Object.keys(I).filter((i) => (uses(i) && !isMeal(i)) || keys.some((k) => k.slice(1) === i)),
     meds = medsSorted(),
-    slots = Object.keys(WHEN).filter((k) => k !== 'z' || meds.some(([, m]) => m.w.includes('z'))),
-    NAME = { ...WHEN, n: 'บ่าย' },
+    slots = ['m', 'l', 'n', 'e', 'z'].filter((k) =>
+      k === 'z'
+        ? meds.some(([, m]) => m.w.includes('z'))
+        : k !== 'l' ||
+          keys.some((q) => !q.includes(':') && q[0] === 'l') ||
+          items.some((i) => ruleOf(i).q === 'l' && ruleOf(i).w.includes('l')) ||
+          (n >= 0 && extras(day(date)).some(([, x]) => x.s === 'l')),
+    ),
+    NAME = { ...WHEN, l: 'สาย', n: 'บ่าย', a: '' },
     NUM = (m) => m.d.match(/^[\d./½¼]{1,4}/)?.[0] || '•',
     btn = (k, num, name, time) => {
       const on = done(k),
-        t = `${name} ${NAME[k.includes(':') ? k.slice(-1) : k[0]]}`;
+        t = `${name} ${NAME[k.includes(':') ? k.slice(-1) : k[0]]}`.trim();
       return `<button id="p-${k.replace(':', '-')}" class="ds d-${k.includes(':') ? k.slice(-1) : k[0]}" data-dose="${k}" ${n < 0 ? 'disabled' : `aria-pressed="${on}"`} aria-label="${t}">${on ? '✓' : num}</button>${time ? `<small>${time}</small>` : ''}`;
     },
     row = (id, pic, name, sub, cells, dim, more = '') =>
-      `<tr class="${dim ? 'dim' : ''}"><th scope="row"><button id="wb-${id}" data-w="${id}">${pic}<span><b>${name}</b><small>${sub}</small>${more}</span></button></th>${slots.map((k) => `<td>${cells(k)}</td>`).join('')}</tr>`,
+      `<tr class="${dim ? 'dim' : ''}"><th scope="row"><button id="wb-${id}" data-w="${id}">${pic}<span><b>${name}</b><small>${sub}</small>${more}</span></button></th>${typeof cells === 'string' ? `<td class="any" colspan="${slots.length}">${cells}<small>เวลาไหนก็ได้</small></td>` : slots.map((k) => `<td>${cells(k)}</td>`).join('')}</tr>`,
     end = (m) =>
       m.s > date
         ? `เริ่ม ${th(new Date(m.s + 'T12:00'))}`
@@ -1078,20 +1168,19 @@ function week() {
   }
   for (const i of items) {
     const x = I[i],
-      opt = !x.per,
+      r = ruleOf(i),
       mine = keys.filter((k) => !k.includes(':') && k.slice(1) === i),
-      ks = opt
-        ? Object.keys(S)
-            .filter((k) => S[k].all.includes(i))
-            .map((k) => k + i)
-        : mine;
+      opt = r.q === 'l' && uses(i) && !mine.length,
+      ks = opt ? r.w.map((k) => k + i) : mine,
+      any = ks.includes('a' + i);
     (opt ? lift : ks.length ? must : rest).push(
       row(
         i,
         icon(i),
         x.n,
-        `<em>${opt ? 'วันเวท' : 'ทุกวัน'}</em> ครั้งละ ${x.u} ${x.unit}`,
-        (w) => (ks.includes(w + i) ? btn(w + i, x.u, x.n) : ''),
+        `<em>${often(i)}</em> ครั้งละ ${x.u} ${x.unit}`,
+        // ไม่กำหนดเวลา: ช่องเดียวยาวทุกช่วง
+        any ? btn('a' + i, x.u, x.n) : (w) => (ks.includes(w + i) ? btn(w + i, x.u, x.n) : ''),
         !ks.length,
         mixLine(x) + eatTag(x),
       ),
@@ -1126,6 +1215,7 @@ function week() {
       .join('')}</div>` +
     (must.length + lift.length + rest.length
       ? `<div id="pt"><h2>${label}</h2><p>${!a ? 'ไม่มีอะไรต้องกิน' : n < 0 ? `ต้องกิน ${a} ครั้ง` : c === a ? 'กินครบแล้ว' : `กินแล้ว <b>${c}</b> จาก ${a} ครั้ง`}</p></div>` +
+        '<button class="more" id="wk-plan" data-plan="1">จัดเมนู เลือกเวลาและวันที่กิน</button>' +
         eatSum(items.filter(uses)) +
         `<table><thead><tr><td></td>${slots.map((k) => `<th scope="col" class="d-${k}">${NAME[k]}</th>`).join('')}</tr></thead>` +
         group('', must) +
@@ -1167,12 +1257,12 @@ const usedLog = (i) =>
       return [
         ...Object.keys(d.t)
           .filter((q) => q.slice(1) === i)
-          .map((q) => ({ ref: q, s: q[0], u: I[i].u })),
+          .map((q) => ({ ref: q, s: slotOf(q, d.t[q]), u: I[i].u })),
         ...extras(d)
           .filter(([, x]) => x.i === i)
           .map(([id, x]) => ({ ref: '+' + id, s: x.s, u: x.n })),
       ]
-        .sort((x, y) => 'mne'.indexOf(y.s) - 'mne'.indexOf(x.s))
+        .sort((x, y) => ORDER.indexOf(y.s) - ORDER.indexOf(x.s))
         .map((x) => ({ ...x, k, n }));
     });
 const usedList = (i) => {
@@ -1217,13 +1307,21 @@ function stock() {
       if (x.f) return mealRow(o, op);
       const t =
         isOwn(i) && l == null
-          ? `${x.d} ${x.w.map((k) => S[k].n).join(' ')} ยังไม่ได้นับจำนวน`
+          ? `${x.d} ${ruleOf(i)
+              .w.map((k) => S[k].n)
+              .join(' ')} ยังไม่ได้นับจำนวน`
           : i === 'z' && l == null
             ? 'ของเดิม กินจนหมดแล้วค่อยกดหมดแล้ว'
             : l === 0
               ? 'หมดแล้ว'
               : (low(o) ? 'ใกล้' : '') +
-                (dl != null ? `หมด ${th(plus(dl + waitDays()))}` : low(o) ? 'หมด' : 'กินเฉพาะวันเวท');
+                (dl != null
+                  ? `หมด ${th(plus(dl + waitDays()))}`
+                  : low(o)
+                    ? 'หมด'
+                    : ruleOf(i).w.length
+                      ? 'กินเฉพาะวันเวท'
+                      : 'ไม่อยู่ในแผน');
       const near = LV.reduce((a, v) => (Math.abs(v[0] - q.f) < Math.abs(a - q.f) ? v[0] : a), 1);
       const lv = x.box
           ? `<div class="lv">${LV.map(([v, n], k) => `<button id="l-${i}-${k}" data-l="${i}" data-v="${v}" aria-pressed="${l > 0 && near === v}">${jar(i, v)}${n}</button>`).join('')}<button id="z-${i}" data-z="${i}" aria-pressed="${l === 0}">${jar(i, 0)}หมด</button></div>`
@@ -1234,7 +1332,7 @@ function stock() {
       return (
         `<div class="r ${low(o) ? 'low' : ''}"><button class="hd" id="h-${i}" data-o="${i}" aria-expanded="${op}">${jar(i, l == null ? 0.5 : q.f)}<span><b>${x.n}</b>${l || (op && l != null) ? `<strong>เหลือ${e ? 'ราว' : ''} ${remain(i, l)}</strong>${parts(i, l, q, op)}` : ''}<small>${t}</small>${x.box ? `<small class="pg">1 ${x.pk} มี ${qty(i, x.box)}</small>` : ''}</span><span class="n">${l == null ? '' : (dl ?? l) + `<small>${dl != null ? 'วัน' : 'ครั้ง'}</small>`}</span></button>` +
         (op
-          ? `<div class="ed">${eatFull(x)}${usedList(i)}${mixFull(x)}${i === 'dx' ? `<p>${l ? `ถ้ากินครบชุดเสมอ จะเหลือฟอยล์สีละ ${Math.round(l / 3)} เม็ด ` : ''}ฉลากแนะนำเก็บในตู้เย็นหลังเปิด</p>` : i === 'c' ? '<p>กินวันละ 1 เม็ดตามฉลาก</p>' : ''}${x.box ? `<p>${x.pk}ที่เปิดอยู่เหลือประมาณไหน${x.per ? ` (กินวันละ ${qty(i, x.per)})` : ''}</p>${lv}<div class="ln">ยังไม่เปิด ${st} ${x.pk}</div>` : ''}
+          ? `<div class="ed">${eatFull(x)}${usedList(i)}${mixFull(x)}${i === 'dx' ? `<p>${l ? `ถ้ากินครบชุดเสมอ จะเหลือฟอยล์สีละ ${Math.round(l / 3)} เม็ด ` : ''}ฉลากแนะนำเก็บในตู้เย็นหลังเปิด</p>` : i === 'c' ? '<p>กินวันละ 1 เม็ดตามฉลาก</p>' : ''}${x.box ? `<p>${x.pk}ที่เปิดอยู่เหลือประมาณไหน${x.per ? (ruleOf(i).q === 1 ? ` (กินวันละ ${qty(i, x.per)})` : ` (กิน${often(i)} ครั้งละ ${qty(i, x.u)})`) : ''}</p>${lv}<div class="ln">ยังไม่เปิด ${st} ${x.pk}</div>` : ''}
    <div class="ln">${x.box ? '' : `<button class="pill" id="z-${i}" data-z="${i}">หมดแล้ว</button>`}<label>หรือใส่เลขตรง ๆ <input id="st-${i}" data-i="${i}" type="number" min="0" max="9999" inputmode="numeric" value="${l ?? ''}"> ${x.unit}</label></div>${isOwn(i) ? `<div class="ln"><button class="pill" id="ow-${i}" data-own="${i}">แก้ไขหรือเลิกกิน</button></div>` : ''}</div>`
           : '') +
         `</div>`
@@ -1473,9 +1571,10 @@ const xFood = (d) => Object.values(d.x || {}).reduce((a, x) => a + mealP(x), 0);
 const foodP = (d, wd) =>
   xFood(d) + Object.entries(d.f || {}).reduce((a, [k, z]) => (FT[k] ? a + meal(k, wd).p * (FF[z?.[0]] || 0) : a), 0);
 // โปรตีนผงนับเฉพาะเมื่ออยู่ในชุดของมื้อนั้นจริง
-const whey = (k) => (CORE().includes(k + 'p') ? 17.5 : 0);
+const whey = (k) => (coreOf(day()).includes(k + 'p') ? 17.5 : 0);
 const MEALS = ['m', 'n', 'x', 'e'];
-const planP = () => MEALS.reduce((a, k) => a + meal(k).p + whey(k), 0);
+const planP = () =>
+  MEALS.reduce((a, k) => a + meal(k).p, 0) + coreOf(day()).reduce((a, k) => a + (NU[k.slice(1)]?.pro || 0), 0);
 // โปรตีนวันนี้ ชุดเดียวกันทุกหน้า: ได้แล้วจากอะไร ยังขาดเท่าไร และที่เหลือตามแผนพอไหม
 function proteinToday() {
   const d = day(),
@@ -1498,7 +1597,7 @@ function proteinToday() {
     // มื้อที่เลยเวลามานานแล้ว อาจกินแล้วแต่ไม่ได้จด จึงไม่นับว่ายังจะได้
     next = open.filter((k) => h < FT[k] + 2.5),
     late = open.filter((k) => h >= FT[k] + 2.5),
-    dose = d.off ? [] : CORE().filter((k) => !d.t[k] && NU[k.slice(1)]?.pro),
+    dose = d.off ? [] : coreOf(d).filter((k) => !d.t[k] && NU[k.slice(1)]?.pro),
     soon = next.reduce((a, k) => a + meal(k).p, 0) + dose.reduce((a, k) => a + NU[k.slice(1)].pro, 0),
     lack = Math.max(0, low - Math.round(got));
   return { low, high, from, got, next, late, dose, soon, lack, short: Math.max(0, Math.ceil(low - got - soon)) };
@@ -1667,7 +1766,7 @@ function nutri() {
     fo = 0;
   if (mode === 'p') fo = ['m', 'n', 'x', 'e'].reduce((a, k) => a + meal(k).p, 0);
   if (mode === 'p')
-    CORE().forEach((k) => {
+    coreOf(day()).forEach((k) => {
       const i = k.slice(1);
       c[i] = (c[i] || 0) + 1;
     });
@@ -1790,7 +1889,7 @@ function nutri() {
             .join('')}`
         : '');
   // อาหารเสริม: วันนี้ยังกินไม่ครบแผน "ยังน้อย" จึงเป็นแค่ถึงตอนนี้
-  const wait = mode === 't' && !day().off ? CORE().filter((k) => !day().t[k]).length : 0;
+  const wait = mode === 't' && !day().off ? coreOf(day()).filter((k) => !day().t[k]).length : 0;
   $('nw').hidden = !wait;
   $('nw').textContent = `นับเท่าที่จดถึงตอนนี้ ยังเหลืออาหารเสริมตามแผนอีก ${wait} รายการ`;
   const bmi = kg / (cm / 100) ** 2,
@@ -1819,7 +1918,7 @@ function nutri() {
     .filter((i) => (I[i].per && uses(i)) || c[i])
     .map(
       (i) =>
-        `<div class="pd">${icon(i)}<div><b>${I[i].n}</b><small>${give[i] || 'กรอกเอง ยังไม่นับวิตามินของตัวนี้ในหน้านี้'}</small></div><span>${nf((c[i] || 0) * I[i].u)}${I[i].per ? '/' + I[i].per : ''}<small>${I[i].unit}</small></span></div>`,
+        `<div class="pd">${icon(i)}<div><b>${I[i].n}</b><small>${give[i] || 'กรอกเอง ยังไม่นับวิตามินของตัวนี้ในหน้านี้'}</small></div><span>${nf((c[i] || 0) * I[i].u)}${I[i].per && Number.isInteger(I[i].per) ? '/' + I[i].per : ''}<small>${I[i].unit}</small></span></div>`,
     )
     .join('');
   $('nn').innerHTML = [...by('hi'), ...lo, ...by('ok')]
@@ -1882,17 +1981,17 @@ const clockOf = (ts) => {
 const medName = (k) => esc(s.meds?.[k.split(':')[0]]?.n || 'ยาที่ลบแล้ว');
 const tabCount = (d, k) => {
   const mine = medsOf(d).filter((x) => tabOf(x.slice(-1)) === k);
-  return { c: cnt(d, k) + mine.filter((x) => d.r?.[x]).length, a: S[k].core.length + mine.length };
+  return { c: cnt(d, k) + mine.filter((x) => d.r?.[x]).length, a: coreIn(k, d).length + mine.length };
 };
 const stepsNow = () => {
   const d = day();
   return planDay(
     s.meds,
     today,
-    Object.keys(S).filter((k) => S[k].core.length),
+    Object.keys(S).filter((k) => coreIn(k).length),
   )
     .filter((x) => x.tab === cur)
-    .map((x) => ({ ...x, done: x.kind === 'med' ? d.r?.[x.key] : S[cur].core.every((i) => has(cur, i)) }));
+    .map((x) => ({ ...x, done: x.kind === 'med' ? d.r?.[x.key] : coreIn(cur).every((i) => has(cur, i)) }));
 };
 const nextStep = () => stepsNow().find((x) => !x.done);
 const medWait = () => waitUntil(s.meds, { ...day(key(ago(1))).r, ...day().r }, Date.now());
@@ -1921,9 +2020,9 @@ function stepView(plan, todo) {
   $('steps').innerHTML = plan
     .map((x, n) => {
       const isMed = x.kind === 'med',
-        left = S[cur].core.filter((i) => !has(cur, i)).length,
-        late = isMed && !x.done && cur === slotAt() && H > x.t + 3;
-      const name = isMed ? esc(x.med.n) : `อาหารเสริม ${S[cur].core.length} อย่าง`;
+        left = coreIn(cur).filter((i) => !has(cur, i)).length,
+        late = isMed && !x.done && cur === slotNow() && H > x.t + 3;
+      const name = isMed ? esc(x.med.n) : `อาหารเสริม ${coreIn(cur).length} อย่าง`;
       const sub = x.done
         ? isMed
           ? `กินแล้ว${x.done > 1 ? ' ' + clockOf(x.done) : ''}`
@@ -1936,11 +2035,11 @@ function stepView(plan, todo) {
               ? 'หาเวลาเว้นจากยาไม่ได้ ถามเภสัชกรก่อน'
               : x.moved
                 ? 'เลื่อนให้ห่างจากยาแล้ว'
-                : left < S[cur].core.length
+                : left < coreIn(cur).length
                   ? `เหลืออีก ${left} อย่าง`
                   : 'พร้อมอาหาร';
       const at = !isMed && !x.done && w ? clockOf(w.until) : hhmm(x.t);
-      return `<button class="stp ${x.done ? 'ok' : ''} ${x === next ? 'nx' : ''}" id="st-${x.key.replace(':', '-')}" data-step="${x.key}" ${isMed ? `aria-pressed="${!!x.done}"` : ''}><em>${x.done ? '✓' : n + 1}</em><time>${at}</time>${isMed ? PILL : icon(S[cur].core[0])}<span><b>${name}</b><small>${sub}</small></span></button>`;
+      return `<button class="stp ${x.done ? 'ok' : ''} ${x === next ? 'nx' : ''}" id="st-${x.key.replace(':', '-')}" data-step="${x.key}" ${isMed ? `aria-pressed="${!!x.done}"` : ''}><em>${x.done ? '✓' : n + 1}</em><time>${at}</time>${isMed ? PILL : icon(coreIn(cur)[0])}<span><b>${name}</b><small>${sub}</small></span></button>`;
     })
     .join('');
   if (next?.kind === 'med')
@@ -1950,7 +2049,7 @@ function stepView(plan, todo) {
     $('all').innerHTML =
       `<span class="nxt">รอถึง ${clockOf(w.until)}<small>แล้วค่อยกินอาหารเสริม ห่างจาก${esc(w.med.n)}</small></span>`;
   else if (!next)
-    $('all').innerHTML = `ช่วง${S[cur].n}เรียบร้อย ${S[cur].core.length ? `<u>${seeI ? 'ซ่อน' : 'ดูหรือแก้'}</u>` : ''}`;
+    $('all').innerHTML = `ช่วง${S[cur].n}เรียบร้อย ${coreIn(cur).length ? `<u>${seeI ? 'ซ่อน' : 'ดูหรือแก้'}</u>` : ''}`;
 }
 function takeMed(x) {
   const d = day();
@@ -1987,7 +2086,7 @@ $('steps').onclick = (e) => {
   $(b.id)?.focus({ preventScroll: true });
 };
 function batch() {
-  const rest = S[cur].core.filter((i) => !has(cur, i));
+  const rest = coreIn(cur).filter((i) => !has(cur, i));
   if (!rest.length || askWait()) return;
   const w = cofWait(),
     hold = w && rest.includes('dx');
@@ -2085,8 +2184,12 @@ function note(raw) {
     out.push(`${s.meds[id].n} ยังไม่ได้กิน`);
   }
   if (some) {
-    const home = (i) => (S[cur].all.includes(i) ? cur : Object.keys(S).find((k) => S[k].all.includes(i)));
-    if (r.all) S[cur].core.filter((i) => !r.no.includes(i)).forEach((i) => take(cur, i));
+    const inPlan = (k, i) => coreIn(k).includes(i) || S[k].opt.includes(i),
+      home = (i) => [cur, 'a', ...Object.keys(S)].find((k) => inPlan(k, i));
+    if (r.all)
+      coreIn(cur)
+        .filter((i) => !r.no.includes(i))
+        .forEach((i) => take(cur, i));
     let zn = false;
     const more = /เพิ่ม|อีก/.test(raw);
     // นอกชุดหลักทั้งหมด: บอกชื่อที่จด ไม่ต้องสรุปความคืบหน้าของชุด
@@ -2094,23 +2197,31 @@ function note(raw) {
     let side = 0;
     r.yes.forEach((i) => {
       if (i === 'z' && zinc() >= 3) zn = true;
-      const k = cur + i,
-        plan = S[cur].all.includes(i);
+      const at = inPlan(cur, i) ? cur : inPlan('a', i) ? 'a' : '',
+        k = at + i,
+        plan = !!at;
       // ของนอกแผนของช่วงนี้ หรือบอกว่ากินเพิ่ม ให้จดเป็นรายการเพิ่ม
-      const old = I[i].per || more || isMeal(i) ? [] : loggedOf(d, i);
+      const old = more || !loose(i) ? [] : loggedOf(d, i);
+      if (!more && at === 'a' && d.t[k]) old.push({ s: slotOf(k, d.t[k]) });
       if (old.length) {
         out.push(`${I[i].n} วันนี้จดไว้แล้ว ช่วง${S[old[0].s].n} ไม่นับซ้ำ ถ้ากินอีกพิมพ์ว่า กิน ${I[i].n} เพิ่ม`);
         side++;
         return;
       }
-      if ((more && (!plan || d.t[k])) || (!plan && !I[i].per)) {
+      if ((more && (!plan || d.t[k])) || (!plan && loose(i)) || !home(i)) {
         addExtra(0, { i, n: I[i].u, s: cur });
         added.push(i);
         side++;
-      } else take(home(i), i);
+      } else {
+        take(home(i), i);
+        if (at === 'a') {
+          out.push(`จดแล้ว ${I[i].n} ${S[cur].n}`);
+          side++;
+        }
+      }
     });
     r.no.forEach((i) => d.t[home(i) + i] && untake(home(i) + i));
-    const q = S[cur],
+    const q = { n: S[cur].n, core: coreIn(cur) },
       rest = q.core.filter((i) => !d.t[cur + i]);
     if (added.length) out.push(`จดแล้ว ${names(added)} ${q.n} (กินเพิ่ม)`);
     if (r.all || r.no.length || side < r.yes.length)
@@ -2119,6 +2230,7 @@ function note(raw) {
           ? `จดแล้ว ชุด${q.n} ${q.core.length - rest.length}/${q.core.length}${rest.length ? ' เหลือ ' + names(rest) : ' ครบ'}`
           : 'จดแล้ว',
       );
+    if (r.all && anyLeft(d).length) out.push(`เหลือ ${names(anyLeft(d))} กินเวลาไหนก็ได้`);
     if (zn) out.push('Zinc ครบ 3 ครั้งใน 7 วันแล้ว พักก่อนนะ');
     if (wait) out.push(`ระวัง ${wait.med.n} ตั้งไว้ให้เว้นถึง ${clockOf(wait.until)}`);
     // บอกว่ากินครบ ไม่ได้แปลว่ากินยาด้วย
@@ -2126,7 +2238,7 @@ function note(raw) {
     if (r.all && left.length) out.push(`ยังไม่ได้จดยา ${left.map(title).join(', ')}`);
   }
   if (r.cof) {
-    const last = Math.max(d.t.mdx || 0, d.t.ndx || 0);
+    const last = Math.max(0, ...Object.keys(d.t).map((k) => (k.slice(1) === 'dx' ? d.t[k] : 0)));
     d.cof = Date.now();
     out.push(
       last && Date.now() - last < HR
@@ -2169,6 +2281,16 @@ $('items').onclick = (e) => {
     dropExtra(0, b.dataset.x);
     return go();
   }
+  if (b?.dataset.any) {
+    const i = b.dataset.any;
+    if (!day().t['a' + i] && !forced && askWait()) return;
+    forced = false;
+    push();
+    if (day().t['a' + i]) untake('a' + i);
+    else take('a', i);
+    go();
+    return $('it-a-' + i)?.focus({ preventScroll: true });
+  }
   if (b) {
     const i = b.dataset.i;
     tap(i);
@@ -2193,11 +2315,13 @@ $('lift').onclick = () => {
   d.lift = !d.lift;
   go(
     d.lift
-      ? cur === 'n'
+      ? S[cur].opt.includes('z')
         ? zinc() < 3
           ? 'วันเวท เพิ่ม Zinc ได้ถ้าเหงื่อออกมาก'
           : 'Zinc ครบ 3 ครั้งใน 7 วันแล้ว วันนี้พัก'
-        : 'วันเวท เย็นนี้เพิ่ม BodyKey ได้'
+        : ruleOf('k').q === 'l' && uses('k') && ruleOf('k').w.length
+          ? `วันเวท ${ruleOf('k').w[0] === 'e' ? 'เย็นนี้' : ''}เพิ่ม BodyKey ได้`
+          : 'วันนี้วันเวท ลุยเลย'
       : 'รับทราบ วันนี้พัก',
   );
 };
@@ -2279,8 +2403,8 @@ $('tg').onclick = (e) => {
   ($('g-' + k) || $('g-off')).focus({ preventScroll: true });
 };
 const SM = matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth',
-  NAMES = ['today', 'garden', 'nut', 'shelf', 'me', 'ob', 'scan', 'med', 'own', 'add', 'inst'],
-  PG = ['stage', 'prog', 'nut', 'shelf', 'me', 'ob', 'scan', 'med', 'own', 'add', 'inst'];
+  NAMES = ['today', 'garden', 'nut', 'shelf', 'me', 'ob', 'scan', 'med', 'own', 'add', 'menu', 'inst'],
+  PG = ['stage', 'prog', 'nut', 'shelf', 'me', 'ob', 'scan', 'med', 'own', 'add', 'menu', 'inst'];
 const show = (p) => {
   page = p;
   planN = 0;
@@ -2393,7 +2517,7 @@ $('stock').onclick = (e) => {
   if (d.own) return openOwn(d.own);
   if (d.eat) {
     push();
-    cur = slotAt();
+    cur = slotNow();
     addExtra(0, { i: d.eat, n: I[d.eat].u, s: cur });
     return go();
   }
@@ -2460,6 +2584,7 @@ $('wk').onclick = (e) => {
     return $(b.id)?.focus({ preventScroll: true });
   }
   if (b.dataset.add) return openAdd(planN);
+  if (b.dataset.plan) return openMenu('all');
   if (b.dataset.x) {
     push();
     dropExtra(planN, b.dataset.x);
@@ -2530,7 +2655,7 @@ $('br').onclick = () => {
     return;
   }
   push();
-  s = { ...s, use: null, meds: {}, own: {}, ...c, okf: 1 };
+  s = { ...s, use: null, meds: {}, own: {}, plan: {}, ...c, okf: 1 };
   $('bt').value = '';
   $('bm').textContent = '';
   seq = [];
@@ -2641,6 +2766,7 @@ addEventListener('keydown', (e) => {
     page === 'med' ||
     page === 'add' ||
     page === 'own' ||
+    page === 'menu' ||
     page === 'inst' ||
     e.target.matches('input') ||
     e.metaKey ||
@@ -2649,9 +2775,9 @@ addEventListener('keydown', (e) => {
   )
     return;
   const k = e.code;
-  if (/^(Digit[123]|Key[GN])$/.test(k) && page !== 'today') show('today');
-  if (k === 'Digit1' || k === 'Digit2' || k === 'Digit3') {
-    cur = 'mne'[+k[5] - 1];
+  if (/^(Digit[1234]|Key[GN])$/.test(k) && page !== 'today') show('today');
+  if (k === 'Digit1' || k === 'Digit2' || k === 'Digit3' || k === 'Digit4') {
+    cur = tabsNow()[+k[5] - 1] || cur;
     go();
   } else if (k === 'KeyG') batch();
   else if (k === 'KeyN') {
@@ -2662,7 +2788,7 @@ addEventListener('keydown', (e) => {
 // เข้าแอปเมื่อไร แท็บจะไปช่วงเวลานั้นเอง ถ้าเปิดค้างไว้จะเปลี่ยนเมื่อข้ามช่วง
 let clockSlot = slotAt();
 const roll = (back) => {
-  const now = slotAt(),
+  const now = slotNow(),
     turn = back ? cur !== now : now !== clockSlot;
   clockSlot = now;
   if (key() !== today) {
@@ -2718,7 +2844,7 @@ const sync = createSync(
     get: () => shared(s),
     set: (v) => {
       const old = shared(s);
-      const { start, days, stock, log, use, name, goal, kg, cm, okf, oky, meds, own } = v;
+      const { start, days, stock, log, use, name, goal, kg, cm, okf, oky, meds, own, plan } = v;
       s = {
         ...s,
         start,
@@ -2734,6 +2860,7 @@ const sync = createSync(
         oky,
         meds: meds || {},
         own: own || {},
+        plan: plan || {},
       };
       // ย้อนกลับข้ามการ sync จะลบของที่อีกเครื่องจดไว้ จึงเริ่มประวัติใหม่
       rebase(old, shared(s));
@@ -2858,7 +2985,7 @@ async function useDrive(f) {
       const c = f.data && (await sync.open(f.code, f.data).catch(() => null));
       if (!c) return snackNow('รหัสใน Google เปิดข้อมูลไม่ได้แล้ว');
       const now = merge(null, shared(s), c);
-      s = { ...s, use: null, meds: {}, own: {}, ...now };
+      s = { ...s, use: null, meds: {}, own: {}, plan: {}, ...now };
       if (!sync.on) await sync.create();
       snackNow('กู้ข้อมูลจากสำเนาใน Google แล้ว');
     }
@@ -3733,6 +3860,7 @@ function record(open) {
     first = fresh0();
   if (!ids.length) return;
   push();
+  const was = CORE();
   s.own = { ...s.own, ...Object.fromEntries(Object.entries(sc.own).filter(([i]) => got[i])) };
   const had = (i) => !first && uses(i),
     before = Object.keys(I).filter(had);
@@ -3744,8 +3872,9 @@ function record(open) {
   }
   // เริ่มด้วยของกินอย่างเดียว ไม่ได้แปลว่าไม่กินอาหารเสริมชุดเดิม
   s.use = first && !ids.every(isMeal) ? ids : [...new Set([...Object.keys(I).filter(uses), ...before, ...ids])];
+  useOwn();
   setUsed(s.use);
-  if (s.days[today]) s.days[today].c = CORE();
+  replan(was);
   if (!first) s.log.push({ d: today, q: Object.fromEntries(ids.map((i) => [i, got[i].n])) });
   s.okf = 1;
   const f = leave();
@@ -3820,7 +3949,14 @@ function openOwn(id = '', read = null) {
   stopCam();
   const unit = o?.unit || 'เม็ด',
     f = !!o?.f;
-  of = { id, read, w: o?.w?.length ? [...o.w] : ['m'], unit, f, sure: false };
+  of = {
+    id,
+    read,
+    w: ruleOf(id).w.filter((k) => k !== 'a').length ? ruleOf(id).w.slice() : o?.w?.length ? [...o.w] : ['m'],
+    unit,
+    f,
+    sure: false,
+  };
   of.own = !(f ? FOOD_UNITS : SUP_UNITS).includes(unit);
   $('ow-x').value = of.own ? unit : '';
   $('ow-g').value = o?.pro || '';
@@ -3898,10 +4034,191 @@ function ownForm() {
   ownCheck();
 }
 // รายการเปลี่ยนแล้ว วันนี้ต้องนับตามรายการใหม่
-const useChanged = () => {
+const useChanged = (was) => {
   useOwn();
   setUsed(s.use);
-  if (s.days[today]) s.days[today].c = CORE();
+  replan(was);
+};
+// แก้เฉพาะตัวที่แผนเปลี่ยน ที่ผู้ใช้ปรับไว้เฉพาะวันนี้ต้องอยู่เหมือนเดิม
+const replan = (was) => {
+  const d = s.days[today],
+    now = CORE();
+  if (!d) return;
+  d.c = byOrder([
+    ...planFor(d, today).filter((k) => now.includes(k) || !was.includes(k)),
+    ...now.filter((k) => !was.includes(k)),
+  ]);
+  settleToday(d);
+};
+// ที่จดไว้แล้วต้องไม่หายและไม่นับซ้ำ: ย้ายไปช่วงใหม่ของตัวเดิม ถ้าไม่มีให้เป็นรายการกินเพิ่ม
+// id ขึ้นต้น ep = มาจากแผน จึงกลับเข้าแผนช่วงไหนก็ได้ ส่วนที่ผู้ใช้จดเพิ่มเองต้องตรงช่วง
+const settleToday = (d) => {
+  for (const k of Object.keys(d.t)) {
+    const i = k.slice(1);
+    if (d.c.includes(k) || S[k[0]].opt.includes(i)) continue;
+    const to = d.c.find((q) => q.slice(1) === i && !d.t[q]);
+    if (to) d.t[to] = d.t[k];
+    else
+      (d.x ??= {})['ep' + Date.now().toString(36) + k.replace(/[^a-z0-9]/g, '').slice(0, 4)] = {
+        i,
+        n: I[i].u,
+        s: slotOf(k, d.t[k]) === 'a' ? 'm' : slotOf(k, d.t[k]),
+        t: d.t[k],
+      };
+    delete d.t[k];
+  }
+  for (const k of d.c) {
+    if (d.t[k]) continue;
+    const x = extras(d).find(
+      ([id, x]) => x.i === k.slice(1) && x.n === I[x.i].u && (k[0] === 'a' || x.s === k[0] || id.startsWith('ep')),
+    );
+    if (!x) continue;
+    d.t[k] = x[1].t;
+    delete d.x[x[0]];
+    if (!Object.keys(d.x).length) delete d.x;
+  }
+};
+// จัดเมนู: แต่ละตัวกินช่วงไหน บ่อยแค่ไหน หรือปรับเฉพาะวันนี้
+let mn = { v: 'all', open: '', back: 'shelf' };
+const openMenu = (v, open = '') => {
+  mn = { v, open, back: page };
+  offer = toast = '';
+  show('menu');
+};
+const tmr = () => key(ago(-1));
+// เริ่มวันเว้นวันให้ต่อจากครั้งล่าสุด: กินไปเมื่อวาน ครั้งต่อไปคือพรุ่งนี้
+const nextFrom = (i) => {
+  const ate = (k) => Object.keys(day(k).t).some((q) => q.slice(1) === i) || extras(day(k)).some(([, x]) => x.i === i);
+  return !ate(today) && ate(key(ago(1))) ? tmr() : today;
+};
+// ฉลากหรือหลักทั่วไปแนะนำไม่เกินเท่านี้ต่อวัน
+const TOP = { dx: 2, c: 1, b: 1, o: 1, q: 1 };
+const menuNote = (i, n) =>
+  TOP[i] && n > TOP[i]
+    ? `มากกว่าที่แนะนำ วันละ ${TOP[i]} ครั้ง ดูฉลากก่อน`
+    : i === 'z' && mn.v === 'all' && ruleOf(i).w.length && ruleOf(i).q !== 'l' && I.z.per > 3 / 7
+      ? 'แนะนำไม่เกิน 3 ครั้งใน 7 วัน'
+      : '';
+function menuView() {
+  const one = mn.v === 'day',
+    c = coreOf(day()),
+    list = Object.keys(I).filter((i) => uses(i) && !isMeal(i)),
+    chip = (i, g, v, t, on) =>
+      `<button id="mc-${i}-${g}-${v}" data-i="${i}" data-g="${g}" data-v="${v}" aria-pressed="${on}">${t}</button>`;
+  for (const b of $('mcv').children) b.setAttribute('aria-pressed', b.dataset.v === mn.v);
+  $('mcp').textContent = one ? 'เปลี่ยนแค่วันนี้ พรุ่งนี้กลับไปตามแผนเดิม' : 'ใช้กับทุกวันตั้งแต่วันนี้ วันที่ผ่านมาไม่เปลี่ยน';
+  $('mcr').hidden = !one || byOrder(c).join() === CORE().join();
+  $('mcl').innerHTML = list.length
+    ? list
+        .map((i) => {
+          const r = ruleOf(i),
+            w = one ? c.filter((k) => k.slice(1) === i).map((k) => k[0]) : r.w,
+            op = !one && (mn.open === i || (r.w.length && r.q === 'd')),
+            note = menuNote(i, w.includes('a') ? 1 : w.length),
+            sub = one ? (w.length ? 'กินวันนี้' : 'วันนี้ไม่กิน') : often(i);
+          return `<div class="mc"><div class="mch">${icon(i)}<span><b>${I[i].n}</b><small>ครั้งละ ${half(I[i].u)} ${I[i].unit}</small></span>${one ? `<em class="${w.length ? '' : 'no'}">${sub}</em>` : `<button id="mc-${i}-o" data-i="${i}" data-g="o" aria-expanded="${!!op}">${sub}</button>`}</div>
+<div class="mcw">${['m', 'l', 'n', 'e', 'a'].map((k) => chip(i, 'w', k, k === 'a' ? 'เวลาไหน<br>ก็ได้' : S[k].n, w.includes(k))).join('')}</div>${
+            op
+              ? `<div class="mcq">${[
+                  ['1', 'ทุกวัน'],
+                  ['2', 'วันเว้นวัน'],
+                  ['d', 'เลือกวัน'],
+                  ['l', 'วันเวท'],
+                ]
+                  .map(([v, t]) => chip(i, 'q', v, t, String(r.q) === v && r.w.length > 0))
+                  .join('')}</div>${
+                  r.w.length && r.q === 2
+                    ? `<div class="mcs"><span>ครั้งต่อไป</span>${chip(i, 's', today, 'วันนี้', dueOn(i, today))}${chip(i, 's', tmr(), 'พรุ่งนี้', !dueOn(i, today))}</div>`
+                    : ''
+                }${r.w.length && r.q === 'd' ? `<div class="mcd">${DAYS.map((x) => chip(i, 'd', x, DN[x], r.d.includes(x))).join('')}</div>` : ''}`
+              : ''
+          }${note ? `<p>${note}</p>` : ''}</div>`;
+        })
+        .join('')
+    : '<p>ยังไม่มีอาหารเสริมในรายการ เพิ่มได้ที่หน้าของ</p>';
+}
+const setRule = (i, r, m) => {
+  push();
+  const was = CORE();
+  s.plan = { ...s.plan, [i]: r };
+  useChanged(was);
+  put(m);
+};
+const ruleSays = (i) => {
+  const r = ruleOf(i);
+  if (!r.w.length) return `เอา ${I[i].n} ออกจากแผนแล้ว`;
+  return `${I[i].n} ${often(i)} ${r.w.map((k) => (k === 'a' ? 'เวลาไหนก็ได้' : S[k].n)).join(' ')}${r.q === 2 ? ` ครั้งต่อไป${dueOn(i, today) ? 'วันนี้' : 'พรุ่งนี้'}` : ''}`;
+};
+const toggleW = (w, v) =>
+  w.includes(v) ? w.filter((x) => x !== v) : v === 'a' ? ['a'] : [...w.filter((x) => x !== 'a'), v];
+const change = (i, r) => {
+  setRule(i, r, '');
+  toast = ruleSays(i);
+  offer = 'undo';
+  snack();
+};
+$('menu').onclick = (e) => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  const { i, g, v } = b.dataset,
+    r = i && ruleOf(i);
+  if (b.id === 'mcx') return show(mn.back === 'menu' ? 'today' : mn.back);
+  if (b.parentNode.id === 'mcv') mn.v = v;
+  else if (b.id === 'mcr') {
+    push();
+    const d = edit();
+    d.c = CORE();
+    settleToday(d);
+    put('วันนี้กลับไปตามแผนแล้ว');
+  } else if (g === 'o') mn.open = mn.open === i ? '' : i;
+  else if (g === 'w' && mn.v === 'day') {
+    push();
+    const d = edit(),
+      w = toggleW(
+        d.c.filter((k) => k.slice(1) === i).map((k) => k[0]),
+        v,
+      );
+    d.c = byOrder([...d.c.filter((k) => k.slice(1) !== i), ...w.map((k) => k + i)]);
+    settleToday(d);
+    put(
+      w.length ? `วันนี้กิน ${I[i].n} ${w.map((k) => (k === 'a' ? 'เวลาไหนก็ได้' : S[k].n)).join(' ')}` : `วันนี้ไม่กิน ${I[i].n}`,
+    );
+  } else if (g === 'w') {
+    const w = ['m', 'l', 'n', 'e', 'a'].filter((k) => toggleW(r.w, v).includes(k));
+    change(i, { ...r, w });
+  } else if (g === 'q') {
+    const w = r.w.length ? r.w : ['a'];
+    mn.open = i;
+    change(
+      i,
+      v === '2'
+        ? { w, q: 2, s: nextFrom(i) }
+        : v === 'd'
+          ? { w, q: 'd', d: r.d || [1, 3, 5] }
+          : { w, q: v === 'l' ? 'l' : 1 },
+    );
+  } else if (g === 's') change(i, { ...r, s: v });
+  else if (g === 'd') {
+    const d = r.d.includes(+v) ? r.d.filter((x) => x !== +v) : [...r.d, +v];
+    if (!d.length) return snackNow('ต้องเหลืออย่างน้อย 1 วัน ถ้าไม่กินแล้ว แตะช่วงเวลาออก');
+    change(i, { ...r, d });
+  }
+  menuView();
+  $(b.id)?.focus({ preventScroll: true });
+};
+$('tomenu').onclick = () => openMenu('day');
+// BodyKey เดิมตั้งไว้เฉพาะวันเวท ถ้าเพิ่งกินอยู่ ถามครั้งเดียวว่าอยากกินแบบไหน
+const askK = () => {
+  $('kq').hidden = !!s.plan?.k || !uses('k') || left('k') === 0 || waitDays() > 0 || !units('k', key(ago(14)));
+};
+$('kq').onclick = (e) => {
+  const v = e.target.closest('button')?.dataset.v;
+  if (!v) return;
+  if (v === '?') {
+    openMenu('all', 'k');
+    return $('mc-k-o').scrollIntoView({ block: 'center' });
+  }
+  change('k', v === '2' ? { w: ['a'], q: 2, s: nextFrom('k') } : { w: ['e'], q: 'l' });
 };
 // กินอย่างอื่นเพิ่มจากแผน: เลือกของ จำนวน และช่วงเวลา
 let af = null;
@@ -3929,7 +4246,7 @@ const pending = () => {
   const d = day(key(ago(af.n)));
   const ks = coreOf(d).filter((k) => k.slice(1) === af.i && !d.t[k]);
   const here = af.s + af.i;
-  if (!ks.includes(here) && S[af.s].opt.includes(af.i) && !d.t[here]) ks.unshift(here);
+  for (const k of ['a' + af.i, here]) if (!ks.includes(k) && S[k[0]].opt.includes(af.i) && !d.t[k]) ks.unshift(k);
   return ks.sort((a, b) => (b === here) - (a === here));
 };
 // ของสดทั่วไปที่ไม่มีฉลาก: เลือกแล้วใส่จำนวน สารอาหารคิดให้
@@ -3965,7 +4282,14 @@ function addForm() {
   $('adw').hidden = !ks.length && !mv.length;
   $('ad-w').innerHTML =
     ks
-      .map((k) => chip('w', k, k[0] === af.s ? `ของช่วง${S[k[0]].n}ในแผน` : `กินแทนช่วง${S[k[0]].n}`, af.swap === k))
+      .map((k) =>
+        chip(
+          'w',
+          k,
+          k[0] === 'a' ? 'ของวันนี้ในแผน' : k[0] === af.s ? `ของช่วง${S[k[0]].n}ในแผน` : `กินแทนช่วง${S[k[0]].n}`,
+          af.swap === k,
+        ),
+      )
       .join('') +
     mv.map((x) => chip('w', 'mv' + x.ref, `ย้ายจากช่วง${S[x.s].n}มา`, af.swap === 'mv' + x.ref)).join('') +
     chip('w', '', was0.length ? 'กินอีกครั้ง' : 'เพิ่มจากแผน', !af.swap);
@@ -4063,9 +4387,9 @@ $('add').onclick = (e) => {
   if (g === 'w') af.swap = v;
   // ช่วงนี้ในแผนยังไม่ได้จด แปลว่าน่าจะหมายถึงอันนั้น
   if (g === 'i' || g === 's') {
-    af.swap = pending().find((k) => k === af.s + af.i) || '';
+    af.swap = pending().find((k) => k === af.s + af.i || k === 'a' + af.i) || '';
     // ตัวไม่บังคับที่จดไว้แล้วช่วงอื่น ส่วนใหญ่คือครั้งเดียวกัน
-    const old = af.i && !I[af.i].per && !isMeal(af.i) ? loggedOf(day(key(ago(af.n))), af.i) : [];
+    const old = af.i && !af.swap && loose(af.i) ? loggedOf(day(key(ago(af.n))), af.i) : [];
     if (old.length && !old.some((x) => x.s === af.s)) af.swap = 'mv' + old[0].ref;
   }
   if (g === 'q') {
@@ -4096,8 +4420,9 @@ $('own').onclick = (e) => {
       return ownForm();
     }
     push();
+    const was = CORE();
     s.use = Object.keys(I).filter((i) => uses(i) && i !== id);
-    useChanged();
+    useChanged(was);
     show('shelf');
     return put(`เลิกกิน ${I[id].n} แล้ว ประวัติเดิมยังอยู่`);
   }
@@ -4109,8 +4434,11 @@ $('own').onclick = (e) => {
       // เปลี่ยนจำนวนต่อครั้งแล้ว ของที่เหลือตอนนี้ต้องเท่าเดิม
       const l = left(id),
         about = s.stock[id]?.e;
+      const was = CORE();
       s.own = { ...s.own, [id]: o };
-      useChanged();
+      // เลือกช่วงเวลาใหม่ในหน้านี้ ให้แผนเปลี่ยนตามด้วย
+      if (s.plan?.[id] && of.wset) s.plan = { ...s.plan, [id]: { ...s.plan[id], w: o.w } };
+      useChanged(was);
       if (l != null) setLeft(id, l, about);
       else if (o.box) setLeft(id, o.box);
       show('shelf');
@@ -4127,6 +4455,7 @@ $('own').onclick = (e) => {
     $('scok').scrollIntoView({ block: 'end' });
     return;
   }
+  if (g === 'w') of.wset = true;
   if (g === 'w') of.w = of.w.includes(v) ? of.w.filter((x) => x !== v) : [...of.w, v];
   if (g === 't') {
     of.own = !v;
@@ -4275,6 +4604,9 @@ document.addEventListener('focusout', () => {
   }, 250);
 });
 vv?.addEventListener('resize', () => setTimeout(lift, 30));
+useOwn();
+setUsed(s.use);
+cur = clockSlot = slotNow();
 save();
 render();
 // แจ้งเตือน: วางแผนในเครื่อง ส่งขึ้นเซิร์ฟเวอร์แค่เวลา
@@ -4282,14 +4614,17 @@ function bellPlan() {
   const days = [];
   for (let n = 0; n < 14; n++) {
     const date = key(ago(-n)),
-      d = n ? { t: {}, r: {} } : day(date),
+      d = n ? { t: {}, r: {}, c: CORE(date) } : day(date),
       items = [];
-    const slots = Object.keys(S).filter((k) => S[k].core.length);
+    const wait = (k) => coreIn(k, d).filter((i) => !d.t[k + i]).length,
+      any = wait('a'),
+      // ไม่กำหนดเวลา เตือนพร้อมชุดเย็น
+      slots = Object.keys(S).filter((k) => coreIn(k, d).length || (k === 'e' && any));
     for (const x of planDay(s.meds, date, date < s.start ? [] : slots))
       items.push({
         kind: x.kind,
         t: x.t,
-        n: x.kind === 'med' ? +!d.r?.[x.key] : S[x.slot].core.filter((i) => !d.t[x.slot + i]).length,
+        n: x.kind === 'med' ? +!d.r?.[x.key] : wait(x.slot) + (x.slot === 'e' ? any : 0),
       });
     days.push({ date, off: !!d.off, items });
   }
@@ -4531,7 +4866,7 @@ try {
 } catch {}
 // มีเวอร์ชันใหม่: ถามเว็บตอนเปิดแอป ตอนกลับมาที่แอป และทุก 30 นาที ไม่รีเฟรชให้เองเพราะอาจกำลังกรอกอยู่
 function upView() {
-  const busy = ['ob', 'scan', 'med', 'own', 'inst'].includes(page);
+  const busy = ['ob', 'scan', 'med', 'own', 'menu', 'inst'].includes(page);
   $('up').hidden = !upNew || upLater === upNew.deployed || busy;
   if (!upNew) return;
   $('upv').textContent = `${upNew.version} ข้อมูลอยู่ครบ`;
@@ -4607,7 +4942,7 @@ store.onChange((k, text) => {
     const o = JSON.parse(text),
       old = shared(s);
     if (!clean(o)) return;
-    s = { ...s, use: null, meds: {}, own: {}, ...o, draft: s.draft };
+    s = { ...s, use: null, meds: {}, own: {}, plan: {}, ...o, draft: s.draft };
     rebase(old, shared(s));
     lastN = lastOk = null;
     render();

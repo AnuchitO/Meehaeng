@@ -32,9 +32,15 @@
               <span></span><button id="y1">กินครบแล้ว</button><button id="y0">แค่นั้น</button
               ><button id="y2">พักช่วงนั้น</button>
             </div>
+            <div id="kq" hidden>
+              <span>อยากกิน BodyKey แบบไหน</span><button id="kq2" data-v="2">วันเว้นวัน</button
+              ><button id="kql" data-v="l">เฉพาะวันเวท</button><button id="kqo" data-v="?">เลือกเอง</button>
+            </div>
             <div id="steps" hidden></div>
             <div id="items"></div>
-            <button class="more" id="more">+ จดที่กินเพิ่ม</button>
+            <div id="mm">
+              <button class="more" id="more">+ จดที่กินเพิ่ม</button><button class="more" id="tomenu">จัดเมนูวันนี้</button>
+            </div>
             <div class="meal" id="meal"></div>
             <div id="ask" hidden>
               <h3>วันนี้รู้สึกมีแรงแค่ไหน</h3>
@@ -389,6 +395,18 @@
         <div id="mdp" role="status"></div>
         <button class="go" id="mdok">บันทึกยา</button>
         <button class="pill" id="mdd">ลบยานี้</button>
+      </div>
+    </section>
+    <section id="menu" hidden>
+      <div class="w">
+        <div class="bk0"><button id="mcx">เสร็จ</button></div>
+        <h2>จัดเมนู</h2>
+        <div class="seg" id="mcv">
+          <button id="mcv-all" data-v="all">ตามแผนทุกวัน</button><button id="mcv-day" data-v="day">เฉพาะวันนี้</button>
+        </div>
+        <p id="mcp"></p>
+        <button class="pill" id="mcr" hidden>กลับไปตามแผน</button>
+        <div id="mcl"></div>
       </div>
     </section>
     <section id="add" hidden>

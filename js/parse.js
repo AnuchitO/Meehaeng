@@ -73,7 +73,15 @@ export function parse(raw, meds = []) {
     }
     if (isOwn(i)) x = x.replace(v.re, (t) => '•'.repeat(t.length));
   }
-  const slot = /เช้า/.test(x) ? 'm' : /เที่ยง|กลางวัน|บ่าย/.test(x) ? 'n' : /เย็น|ค่ำ|ก่อนนอน|หลังเวท/.test(x) ? 'e' : null;
+  const slot = /เช้า/.test(x)
+    ? 'm'
+    : /(?:ช่วง|ตอน|มื้อ|ชุด)สาย|สาย\s*ๆ/.test(x)
+      ? 'l'
+      : /เที่ยง|กลางวัน|บ่าย/.test(x)
+        ? 'n'
+        : /เย็น|ค่ำ|ก่อนนอน|หลังเวท/.test(x)
+          ? 'e'
+          : null;
   const am = x.match(/ครบ|(?:กิน|ทาน)หมดแล้ว|ทุกอย่าง|ทุกตัว|ทั้งชุด/);
   const all =
     !!am &&
