@@ -174,9 +174,19 @@
     </section>
     <section class="w" id="shelf">
       <div class="seg" id="vs">
-        <button id="vs-plan" data-v="plan">กินอะไรวันไหน</button><button id="vs-stock" data-v="stock">เหลือเท่าไร</button>
+        <button id="vs-plan" data-v="plan">กินอะไรวันไหน</button><button id="vs-stock" data-v="stock">เหลือเท่าไร</button
+        ><button id="vs-menu" data-v="menu">จัดเมนู</button>
       </div>
       <div id="wk" hidden></div>
+      <div id="menu" hidden>
+        <h2>จัดเมนู</h2>
+        <div class="seg" id="mcv">
+          <button id="mcv-all" data-v="all">ตามแผนทุกวัน</button><button id="mcv-day" data-v="day">เฉพาะวันนี้</button>
+        </div>
+        <p id="mcp"></p>
+        <button class="pill" id="mcr" hidden>กลับไปตามแผน</button>
+        <div id="mcl"></div>
+      </div>
       <div id="sh">
         <h2>ของเหลือเท่าไร</h2>
         <button class="pill" id="jo"></button>
@@ -395,18 +405,6 @@
         <div id="mdp" role="status"></div>
         <button class="go" id="mdok">บันทึกยา</button>
         <button class="pill" id="mdd">ลบยานี้</button>
-      </div>
-    </section>
-    <section id="menu" hidden>
-      <div class="w">
-        <div class="bk0"><button id="mcx">เสร็จ</button></div>
-        <h2>จัดเมนู</h2>
-        <div class="seg" id="mcv">
-          <button id="mcv-all" data-v="all">ตามแผนทุกวัน</button><button id="mcv-day" data-v="day">เฉพาะวันนี้</button>
-        </div>
-        <p id="mcp"></p>
-        <button class="pill" id="mcr" hidden>กลับไปตามแผน</button>
-        <div id="mcl"></div>
       </div>
     </section>
     <section id="add" hidden>

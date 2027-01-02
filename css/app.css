@@ -2318,7 +2318,6 @@ body.ob #nav {
 }
 #med,
 #own,
-#menu,
 #add {
   min-height: calc(var(--vh, 1vh) * 100);
   background: #dfe6fb;
@@ -2326,7 +2325,6 @@ body.ob #nav {
 }
 #med .w,
 #own .w,
-#menu .w,
 #add .w {
   max-width: 520px;
 }
@@ -2339,7 +2337,6 @@ body.ob #nav {
 }
 #med h2,
 #own h2,
-#menu h2,
 #add h2 {
   margin: 6px 0 4px;
   font-size: 28px;
@@ -2642,7 +2639,9 @@ body.ty #up {
   display: none;
 }
 #vs button {
-  flex: 1;
+  flex: 1 1 auto;
+  padding: 0 6px;
+  white-space: nowrap;
 }
 .d-m {
   --c: #a5e3d3;
@@ -3404,7 +3403,12 @@ body.veil > * {
 #wk td.any small {
   margin-top: 2px;
 }
+#menu[hidden] {
+  display: none;
+}
 #menu .seg {
+  background: #eef2f5;
+  margin-top: 8px;
   display: flex;
 }
 #menu .seg button {
@@ -3414,80 +3418,81 @@ body.veil > * {
   margin: 10px 4px;
   font-size: 15px;
 }
-.mc {
+.mu {
   background: #fff;
+  border: 2px solid #e3e8ed;
   border-radius: 22px;
   padding: 12px;
   margin-top: 10px;
 }
-.mc p {
+.mu p {
   margin-top: 8px;
   font-size: 15px;
   color: #a8331f;
 }
-.mch {
+.muh {
   display: flex;
   align-items: center;
   gap: 10px;
 }
-.mch span {
+.muh span {
   flex: 1;
   min-width: 0;
 }
-.mch b {
+.muh b {
   display: block;
   font:
     500 18px/1.2 Mitr,
     'Noto Sans Thai',
     sans-serif;
 }
-.mch small {
+.muh small {
   font-size: 14px;
 }
-.mch em {
+.muh em {
   font-style: normal;
   font-size: 15px;
 }
-.mch em.no {
+.muh em.no {
   color: #5b6b7b;
 }
-.mch button {
+.muh button {
   background: #eef2f5;
   border-radius: 99px;
   min-height: 44px;
   padding: 0 14px;
   font-size: 15px;
 }
-.mch button::after {
+.muh button::after {
   content: ' ▾';
 }
-.mcw,
-.mcq,
-.mcd {
+.muw,
+.muq,
+.mud {
   display: grid;
   gap: 6px;
   margin-top: 10px;
 }
-.mcw {
+.muw {
   grid-template-columns: repeat(5, minmax(0, 1fr));
 }
-.mcq {
+.muq {
   grid-template-columns: repeat(4, minmax(0, 1fr));
 }
-.mcd {
+.mud {
   grid-template-columns: repeat(7, minmax(0, 1fr));
 }
-.mcs {
+.mus {
   display: flex;
   align-items: center;
   gap: 8px;
   margin-top: 10px;
   font-size: 15px;
 }
-.mcw button,
-.mcq button,
-.mcd button,
-.mcs button {
+.muw button,
+.muq button,
+.mud button,
+.mus button {
   background: #eef2f5;
   border-radius: 14px;
   min-height: 46px;
@@ -3495,19 +3500,19 @@ body.veil > * {
   font-size: 15px;
   line-height: 1.2;
 }
-.mcw button:last-child {
+.muw button:last-child {
   font-size: 13px;
 }
-.mcs button {
+.mus button {
   padding: 0 16px;
 }
-.mcw button[aria-pressed='true'] {
+.muw button[aria-pressed='true'] {
   background: #1d6b4f;
   color: #fff;
 }
-.mcq button[aria-pressed='true'],
-.mcd button[aria-pressed='true'],
-.mcs button[aria-pressed='true'] {
+.muq button[aria-pressed='true'],
+.mud button[aria-pressed='true'],
+.mus button[aria-pressed='true'] {
   background: var(--ink);
   color: #fff;
 }

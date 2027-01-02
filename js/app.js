@@ -948,12 +948,10 @@ function render() {
   $('med').hidden = page !== 'med';
   $('add').hidden = page !== 'add';
   $('own').hidden = page !== 'own';
-  $('menu').hidden = page !== 'menu';
-  if (page === 'menu') menuView();
   $('inst').hidden = page !== 'inst';
   if (page !== 'today') $('inb').hidden = true;
   upView();
-  document.body.classList.toggle('ob', ['ob', 'scan', 'med', 'own', 'add', 'menu', 'inst'].includes(page));
+  document.body.classList.toggle('ob', ['ob', 'scan', 'med', 'own', 'add', 'inst'].includes(page));
   if (page === 'scan') scanView();
   if (page === 'me') {
     me();
@@ -1100,6 +1098,8 @@ try {
 } catch {}
 const setShelf = (v) => {
   shelfV = v;
+  // จัดเมนูเป็นหน้าชั่วคราว เปิดหน้าของครั้งหน้าต้องเจอตารางหรือของเหลือเหมือนเดิม
+  if (v === 'menu') return;
   try {
     localStorage.setItem(VKEY, v);
   } catch {}
@@ -1140,7 +1140,7 @@ function week() {
       return `<button id="p-${k.replace(':', '-')}" class="ds d-${k.includes(':') ? k.slice(-1) : k[0]}" data-dose="${k}" ${n < 0 ? 'disabled' : `aria-pressed="${on}"`} aria-label="${t}">${on ? '✓' : num}</button>${time ? `<small>${time}</small>` : ''}`;
     },
     row = (id, pic, name, sub, cells, dim, more = '') =>
-      `<tr class="${dim ? 'dim' : ''}"><th scope="row"><button id="wb-${id}" data-w="${id}">${pic}<span><b>${name}</b><small>${sub}</small>${more}</span></button></th>${typeof cells === 'string' ? `<td class="any" colspan="${slots.length}">${cells}<small>เวลาไหนก็ได้</small></td>` : slots.map((k) => `<td>${cells(k)}</td>`).join('')}</tr>`,
+      `<tr class="${dim ? 'dim' : ''}"><th scope="row"><button id="wb-${id}" data-w="${id}">${pic}<span><b>${name}</b><small>${sub}</small>${more}</span></button></th>${typeof cells === 'string' ? `<td class="any" colspan="${slots.length}">${cells}<small>${cells.includes('data-off') ? 'ไม่ใช่รอบ กดถ้ากิน' : 'เวลาไหนก็ได้'}</small></td>` : slots.map((k) => `<td>${cells(k)}</td>`).join('')}</tr>`,
     end = (m) =>
       m.s > date
         ? `เริ่ม ${th(new Date(m.s + 'T12:00'))}`
@@ -1172,7 +1172,9 @@ function week() {
       mine = keys.filter((k) => !k.includes(':') && k.slice(1) === i),
       opt = r.q === 'l' && uses(i) && !mine.length,
       ks = opt ? r.w.map((k) => k + i) : mine,
-      any = ks.includes('a' + i);
+      any = ks.includes('a' + i),
+      // ไม่ใช่รอบของวันนี้ แต่ถ้ากินก็ยังกดจดจากตารางได้
+      off = !ks.length && n >= 0 && uses(i) && r.w.length > 0 && [2, 'd'].includes(r.q);
     (opt ? lift : ks.length ? must : rest).push(
       row(
         i,
@@ -1180,7 +1182,11 @@ function week() {
         x.n,
         `<em>${often(i)}</em> ครั้งละ ${x.u} ${x.unit}`,
         // ไม่กำหนดเวลา: ช่องเดียวยาวทุกช่วง
-        any ? btn('a' + i, x.u, x.n) : (w) => (ks.includes(w + i) ? btn(w + i, x.u, x.n) : ''),
+        any
+          ? btn('a' + i, x.u, x.n)
+          : off
+            ? `<button id="po-${i}" class="ds d-a" data-off="${i}" aria-label="จดว่ากิน${x.n}">+</button>`
+            : (w) => (ks.includes(w + i) ? btn(w + i, x.u, x.n) : ''),
         !ks.length,
         mixLine(x) + eatTag(x),
       ),
@@ -1215,7 +1221,6 @@ function week() {
       .join('')}</div>` +
     (must.length + lift.length + rest.length
       ? `<div id="pt"><h2>${label}</h2><p>${!a ? 'ไม่มีอะไรต้องกิน' : n < 0 ? `ต้องกิน ${a} ครั้ง` : c === a ? 'กินครบแล้ว' : `กินแล้ว <b>${c}</b> จาก ${a} ครั้ง`}</p></div>` +
-        '<button class="more" id="wk-plan" data-plan="1">จัดเมนู เลือกเวลาและวันที่กิน</button>' +
         eatSum(items.filter(uses)) +
         `<table><thead><tr><td></td>${slots.map((k) => `<th scope="col" class="d-${k}">${NAME[k]}</th>`).join('')}</tr></thead>` +
         group('', must) +
@@ -1237,14 +1242,18 @@ const tooSoon = (k) => {
   return k.slice(1) === 'dx' && cofWait() ? `เพิ่งดื่มกาแฟ/ชา รออีก ${cofWait()} นาที` : '';
 };
 function shelfView() {
-  const plan = shelfV === 'plan' && !all;
+  const plan = shelfV === 'plan' && !all,
+    edits = shelfV === 'menu' && !all;
   $('vs').hidden = all;
   for (const b of $('vs').children) b.setAttribute('aria-pressed', b.dataset.v === shelfV);
   $('wk').hidden = !plan;
-  $('sh').hidden = $('stock').hidden = plan;
-  if (!plan) return;
+  $('menu').hidden = !edits;
+  $('sh').hidden = $('stock').hidden = plan || edits;
+  $('snap').hidden = all || edits;
+  if (!plan && !edits) return;
   $('ord').hidden = $('hist').hidden = $('fresh').hidden = true;
-  week();
+  if (edits) menuView();
+  else week();
 }
 // ทุกครั้งที่จดของตัวนี้ ใหม่สุดก่อน เพื่อตรวจว่าของลดเพราะอะไร และเอาอันที่จดผิดออกได้
 const usedLog = (i) =>
@@ -2403,8 +2412,8 @@ $('tg').onclick = (e) => {
   ($('g-' + k) || $('g-off')).focus({ preventScroll: true });
 };
 const SM = matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth',
-  NAMES = ['today', 'garden', 'nut', 'shelf', 'me', 'ob', 'scan', 'med', 'own', 'add', 'menu', 'inst'],
-  PG = ['stage', 'prog', 'nut', 'shelf', 'me', 'ob', 'scan', 'med', 'own', 'add', 'menu', 'inst'];
+  NAMES = ['today', 'garden', 'nut', 'shelf', 'me', 'ob', 'scan', 'med', 'own', 'add', 'inst'],
+  PG = ['stage', 'prog', 'nut', 'shelf', 'me', 'ob', 'scan', 'med', 'own', 'add', 'inst'];
 const show = (p) => {
   page = p;
   planN = 0;
@@ -2485,7 +2494,9 @@ $('pro').onclick = (e) => {
 };
 $('nav').onclick = (e) => {
   const b = e.target.closest('button');
-  if (b) show(b.dataset.p);
+  if (!b) return;
+  if (shelfV === 'menu') setShelf('plan');
+  show(b.dataset.p);
 };
 let ct = 0;
 $('stock').onclick = (e) => {
@@ -2584,7 +2595,13 @@ $('wk').onclick = (e) => {
     return $(b.id)?.focus({ preventScroll: true });
   }
   if (b.dataset.add) return openAdd(planN);
-  if (b.dataset.plan) return openMenu('all');
+  if (b.dataset.off) {
+    const i = b.dataset.off,
+      w = ruleOf(i).w[0];
+    push();
+    addExtra(planN, { i, n: I[i].u, s: w !== 'a' ? w : planN ? 'm' : slotNow() });
+    return go();
+  }
   if (b.dataset.x) {
     push();
     dropExtra(planN, b.dataset.x);
@@ -2766,7 +2783,6 @@ addEventListener('keydown', (e) => {
     page === 'med' ||
     page === 'add' ||
     page === 'own' ||
-    page === 'menu' ||
     page === 'inst' ||
     e.target.matches('input') ||
     e.metaKey ||
@@ -4079,11 +4095,12 @@ const settleToday = (d) => {
   }
 };
 // จัดเมนู: แต่ละตัวกินช่วงไหน บ่อยแค่ไหน หรือปรับเฉพาะวันนี้
-let mn = { v: 'all', open: '', back: 'shelf' };
+let mn = { v: 'all', open: '' };
 const openMenu = (v, open = '') => {
-  mn = { v, open, back: page };
+  mn = { v, open };
   offer = toast = '';
-  show('menu');
+  setShelf('menu');
+  show('shelf');
 };
 const tmr = () => key(ago(-1));
 // เริ่มวันเว้นวันให้ต่อจากครั้งล่าสุด: กินไปเมื่อวาน ครั้งต่อไปคือพรุ่งนี้
@@ -4116,10 +4133,10 @@ function menuView() {
             op = !one && (mn.open === i || (r.w.length && r.q === 'd')),
             note = menuNote(i, w.includes('a') ? 1 : w.length),
             sub = one ? (w.length ? 'กินวันนี้' : 'วันนี้ไม่กิน') : often(i);
-          return `<div class="mc"><div class="mch">${icon(i)}<span><b>${I[i].n}</b><small>ครั้งละ ${half(I[i].u)} ${I[i].unit}</small></span>${one ? `<em class="${w.length ? '' : 'no'}">${sub}</em>` : `<button id="mc-${i}-o" data-i="${i}" data-g="o" aria-expanded="${!!op}">${sub}</button>`}</div>
-<div class="mcw">${['m', 'l', 'n', 'e', 'a'].map((k) => chip(i, 'w', k, k === 'a' ? 'เวลาไหน<br>ก็ได้' : S[k].n, w.includes(k))).join('')}</div>${
+          return `<div class="mu"><div class="muh">${icon(i)}<span><b>${I[i].n}</b><small>ครั้งละ ${half(I[i].u)} ${I[i].unit}</small></span>${one ? `<em class="${w.length ? '' : 'no'}">${sub}</em>` : `<button id="mc-${i}-o" data-i="${i}" data-g="o" aria-expanded="${!!op}">${sub}</button>`}</div>
+<div class="muw">${['m', 'l', 'n', 'e', 'a'].map((k) => chip(i, 'w', k, k === 'a' ? 'เวลาไหน<br>ก็ได้' : S[k].n, w.includes(k))).join('')}</div>${
             op
-              ? `<div class="mcq">${[
+              ? `<div class="muq">${[
                   ['1', 'ทุกวัน'],
                   ['2', 'วันเว้นวัน'],
                   ['d', 'เลือกวัน'],
@@ -4128,9 +4145,9 @@ function menuView() {
                   .map(([v, t]) => chip(i, 'q', v, t, String(r.q) === v && r.w.length > 0))
                   .join('')}</div>${
                   r.w.length && r.q === 2
-                    ? `<div class="mcs"><span>ครั้งต่อไป</span>${chip(i, 's', today, 'วันนี้', dueOn(i, today))}${chip(i, 's', tmr(), 'พรุ่งนี้', !dueOn(i, today))}</div>`
+                    ? `<div class="mus"><span>ครั้งต่อไป</span>${chip(i, 's', today, 'วันนี้', dueOn(i, today))}${chip(i, 's', tmr(), 'พรุ่งนี้', !dueOn(i, today))}</div>`
                     : ''
-                }${r.w.length && r.q === 'd' ? `<div class="mcd">${DAYS.map((x) => chip(i, 'd', x, DN[x], r.d.includes(x))).join('')}</div>` : ''}`
+                }${r.w.length && r.q === 'd' ? `<div class="mud">${DAYS.map((x) => chip(i, 'd', x, DN[x], r.d.includes(x))).join('')}</div>` : ''}`
               : ''
           }${note ? `<p>${note}</p>` : ''}</div>`;
         })
@@ -4162,7 +4179,6 @@ $('menu').onclick = (e) => {
   if (!b) return;
   const { i, g, v } = b.dataset,
     r = i && ruleOf(i);
-  if (b.id === 'mcx') return show(mn.back === 'menu' ? 'today' : mn.back);
   if (b.parentNode.id === 'mcv') mn.v = v;
   else if (b.id === 'mcr') {
     push();
@@ -4508,7 +4524,11 @@ document.addEventListener(
     const c = [];
     for (let x = b; x && x !== document.body; x = x.parentElement) {
       const d = x.dataset;
-      const q = x.id ? '#' + x.id : x === b && d.f ? `#${b.closest('[id]').id} [data-f="${d.f}"][data-v="${d.v}"]` : '';
+      const q = x.id
+        ? '#' + CSS.escape(x.id)
+        : x === b && d.f
+          ? `#${b.closest('[id]').id} [data-f="${d.f}"][data-v="${d.v}"]`
+          : '';
       if (q) c.push([q, topOf(x)]);
     }
     if (b.closest('#ms') && b.dataset.o) c[0][0] = '#ms .mc';
@@ -4866,7 +4886,7 @@ try {
 } catch {}
 // มีเวอร์ชันใหม่: ถามเว็บตอนเปิดแอป ตอนกลับมาที่แอป และทุก 30 นาที ไม่รีเฟรชให้เองเพราะอาจกำลังกรอกอยู่
 function upView() {
-  const busy = ['ob', 'scan', 'med', 'own', 'menu', 'inst'].includes(page);
+  const busy = ['ob', 'scan', 'med', 'own', 'inst'].includes(page);
   $('up').hidden = !upNew || upLater === upNew.deployed || busy;
   if (!upNew) return;
   $('upv').textContent = `${upNew.version} ข้อมูลอยู่ครบ`;
