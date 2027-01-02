@@ -51,7 +51,20 @@ import {
   slotOf,
   xFood,
 } from './intake.js';
-import { TIMES, costOf, lastDay, roundNeed, roundOf, turn } from './sop.js';
+import {
+  OFF,
+  PAIR,
+  PROG,
+  addMonth,
+  costOf,
+  lastDay,
+  progOf,
+  roundNeed,
+  roundOf,
+  sopBells,
+  turn,
+  unitsOf,
+} from './sop.js';
 import { onSwipe } from './swipe.js';
 import { FOOD, GAPS, WHEN, activeOn, dosesOn, esc, hhmm, planDay, tabOf, timeOf, waitUntil } from './meds.js';
 import { SYNC } from './config.js';
@@ -994,6 +1007,7 @@ function render() {
   progress();
   if (!document.activeElement?.matches?.('#stock input')) stock();
   askK();
+  askSop();
   {
     const y = key(ago(1)),
       yd = day(y),
@@ -1265,7 +1279,7 @@ function shelfView() {
   $('sh').hidden = $('stock').hidden = plan || edits;
   $('snap').hidden = all || edits;
   if (!plan && !edits) return;
-  $('ord').hidden = $('hist').hidden = $('fresh').hidden = true;
+  $('ord').hidden = $('mysop').hidden = $('hist').hidden = $('fresh').hidden = true;
   if (edits) menuView();
   else week();
 }
@@ -1307,12 +1321,11 @@ const mealRow = ({ i, x, l }, op) =>
    <div class="ln"><label>หรือใส่เลขตรง ๆ <input id="st-${i}" data-i="${i}" type="number" min="0" max="9999" step="any" inputmode="decimal" value="${l ?? ''}"> ${x.unit}</label></div><div class="ln"><button class="pill" id="ow-${i}" data-own="${i}">${x.nu ? 'แก้ไขหรือเลิกกิน' : 'เติมสารอาหาร แก้ไข หรือเลิกกิน'}</button></div></div>`
       : ''
   }</div>`;
-let sopOpen = false;
 function orderCard() {
   const P = plan(),
     Q = P.sent ? P.q : { ...P.q, ...ordQ },
     on = Object.keys(Q).filter((i) => Q[i] > 0),
-    sum = on.reduce((a, i) => a + costOf(I[i].pr, Q[i], P.nth(i)), 0),
+    sum = on.reduce((a, i) => a + costOf(I[i].pr, Q[i], s.sop?.[i], P.m), 0),
     noPrice = on.filter((i) => !I[i].pr),
     d = new Date(P.m + '-01T12:00'),
     mon = d.toLocaleDateString('th-TH', { month: 'long' }),
@@ -1325,11 +1338,13 @@ function orderCard() {
         ? `เปิดให้สั่ง ${th(d)} ถึง ${end}`
         : `สั่งภายใน ${end}${subs.length ? ' ถ้าข้ามเดือนนี้ SOP จะหยุด' : ''}`,
     note = (i) => {
-      const k = P.nth(i),
-        more = Q[i] - 1;
-      if (!k) return s.sop?.[i] && s.sop[i] < P.m ? `SOP ครบ ${TIMES} ครั้งแล้ว` : '';
-      if (!Q[i]) return 'ไม่สั่งเดือนนี้ SOP จะหยุด';
-      return `SOP ครั้งที่ ${k} จาก ${TIMES}${k === TIMES ? ' ลด 40%' : ''}${more ? ` และซื้อเพิ่ม ${more}` : !P.sent && I[i].per && !P.need[i] ? ' ของยังพอ สั่งเพื่อรักษาสิทธิ์' : ''}`;
+      const g = progOf(s.sop?.[i], P.m);
+      if (!g) return '';
+      if (g.over) return `SOP ครบ ${g.times} ครั้งแล้ว`;
+      if (!g.k) return `SOP ครั้งหน้า${monthOf(g.next)}`;
+      const more = Q[i] - unitsOf(s.sop[i], P.m);
+      if (more < 0) return 'สั่งไม่ครบสิทธิ์ SOP จะหยุด';
+      return `SOP ครั้งที่ ${g.k} จาก ${g.times}${g.k === g.times ? (g.type === '11' ? ' ซื้อ 1 ฟรี 1' : ' ลด 40%') : ''}${more ? ` และซื้อเพิ่ม ${more}` : !P.sent && I[i].per && !P.need[i] ? ' ของยังพอ สั่งเพื่อรักษาสิทธิ์' : ''}`;
     };
   $('jo').hidden = all;
   $('jo').textContent = P.sent ? `รอบ${mon} รอของมาถึง` : `รอบ${mon}สั่ง ${on.length} อย่าง`;
@@ -1353,29 +1368,72 @@ function orderCard() {
             )
             .join('')}</div>`
     }</div>
-  <div style="align-self:end"><p>${sum || !noPrice.length ? `ราว ${sum.toLocaleString('th-TH')} บาท ตามราคาเว็บ 29 ธ.ค. 2569${noPrice.length ? ` ไม่รวม ${names(noPrice)}` : ''}` : 'ยังไม่มีราคาของรอบนี้'}</p>${
+  <div style="align-self:end"><p>${sum || !noPrice.length ? `ราว ${sum.toLocaleString('th-TH')} บาท ตามราคา Amway 30 ธ.ค. 2569${noPrice.length ? ` ไม่รวม ${names(noPrice)}` : ''}` : 'ยังไม่มีราคาของรอบนี้'}</p>${
     P.sent
       ? `<button class="go" id="got">ของมาถึงแล้ว เติมให้เลย</button>${P.m === today.slice(0, 7) ? '<button class="pill" id="unsent">ยังไม่ได้สั่ง แก้รายการ</button>' : ''}`
       : P.open
         ? `<button class="go" id="sent" ${on.length ? '' : 'disabled'}>สั่งแล้ว</button><button class="pill" id="got" ${on.length ? '' : 'disabled'}>ของมาถึงแล้ว เติมให้เลย</button>`
         : ''
-  }${
-    P.sent
-      ? ''
-      : `<button class="pill" id="sopb" aria-expanded="${sopOpen}">SOP ที่สมัครไว้ ${subs.length} ตัว</button>${
-          sopOpen
-            ? `<p>แตะตัวที่สมัคร SOP แบบ ${TIMES} เดือนไว้ในเว็บ Amway ตัวที่แตะใหม่จะนับ${mon}เป็นครั้งที่ 1</p><div class="ln">${Object.keys(
-                Q,
-              )
-                .map(
-                  (i) =>
-                    `<button class="pill sp" id="sp-${i}" data-sop="${i}" aria-pressed="${!!P.nth(i)}">${P.nth(i) ? '✓ ' : ''}${I[i].n}</button>`,
-                )
-                .join('')}</div>`
-            : ''
-        }`
   }</div>`;
+  sopCard(P);
 }
+// SOP ของฉัน: แบบโปรแกรม เดือนที่เริ่ม และครั้งที่ แก้ได้ที่นี่ การสมัครจริงทำในเว็บ Amway
+const monthOf = (m, o = { month: 'short' }) => new Date(m + '-01T12:00').toLocaleDateString('th-TH', o),
+  MY = { month: 'short', year: '2-digit' };
+let sopI = '';
+function sopCard(P) {
+  const box = Object.keys(P.q),
+    mine = box.filter((i) => s.sop?.[i]),
+    rest = box.filter((i) => !s.sop?.[i]),
+    // รอบก่อนไม่เคยกดสั่งแล้ว อาจลืมซื้อจริง ครั้งที่ที่นับอยู่จึงอาจผิด
+    prev = addMonth(P.m, -1),
+    miss =
+      prev >= '2027-01' && s.start.slice(0, 7) <= prev && !(s.ord?.m >= prev) && mine.some((i) => turn(s.sop[i], prev));
+  $('mysop').hidden = all;
+  $('mysop').innerHTML =
+    `<h3>SOP ของฉัน</h3><p>${mine.length ? `สมัครไว้ ${mine.length} ตัว แตะเพื่อแก้` : 'ยังไม่มี ถ้าสมัครใน Amway แล้ว แตะเพิ่มด้านล่าง'}</p>${miss ? `<p><b>รอบ${monthOf(prev)} ไม่ได้กดสั่งแล้ว</b> ถ้าเดือนนั้นไม่ได้ซื้อ SOP จะหยุด ให้สมัครใหม่แล้วแก้เดือนที่เริ่ม</p>` : ''}${mine
+      .map((i) => {
+        const g = progOf(s.sop[i], P.m),
+          op = sopI === i,
+          got = g.done + (P.sent && g.k ? 1 : 0),
+          unit = g.type === '60' ? PAIR : I[i].pr,
+          gift =
+            g.type === '11'
+              ? `ครั้งที่ 11 ${monthOf(g.last, MY)} ซื้อ 1 ฟรี 1`
+              : `ครั้งที่ ${g.times} ${monthOf(g.last, MY)} ลด 40% เหลือ ${Math.round(unit * (1 - OFF)).toLocaleString('th-TH')} บาท`;
+        return `<div class="sopr"><button id="so-${i}" data-so="${i}" aria-expanded="${op}">${icon(i)}<span><b>${I[i].n}</b><small>${g.over ? `ครบ ${g.times} ครั้งแล้ว` : P.sent && g.k ? `สั่งครั้งที่ ${g.k} จาก ${g.times} แล้ว` : `ครั้งต่อไป ${monthOf(g.next)} ครั้งที่ ${g.done + 1} จาก ${g.times}`}</small><i aria-hidden="true">${Array.from({ length: g.times }, (_, x) => `<u class="${x < got ? 'y' : x === got ? 'c' : ''}">${x < got ? '✓' : x === g.times - 1 ? '★' : ''}</u>`).join('')}</i></span></button>${
+          op
+            ? `<div class="sope"><div class="ln">${Object.keys(PROG)
+                .filter((t) => t !== '60' || i === 'dx')
+                .map(
+                  (t) =>
+                    `<button class="pill" id="sk-${i}-${t}" data-sk="${t}" aria-pressed="${g.type === t}">${PROG[t].n}</button>`,
+                )
+                .join(
+                  '',
+                )}</div><div class="ln">เดือนที่เริ่ม <span class="st"><button id="sm-${i}" data-sm="-1" aria-label="เริ่มเร็วขึ้นหนึ่งเดือน" ${g.start <= addMonth(P.m, -24) ? 'disabled' : ''}>−</button><b>${monthOf(g.start, MY)}</b><button id="sa-${i}" data-sm="1" aria-label="เริ่มช้าลงหนึ่งเดือน" ${g.start >= P.m ? 'disabled' : ''}>+</button></span></div><p>${gift}</p><button class="pill" id="sx-${i}" data-sx="1">เลิก SOP ตัวนี้</button></div>`
+            : ''
+        }</div>`;
+      })
+      .join('')}${
+      rest.length
+        ? `<p>เพิ่มตัวที่สมัครแล้ว</p><div class="ln">${rest.map((i) => `<button class="pill" id="sp-${i}" data-sp="${i}">+ ${I[i].n}</button>`).join('')}</div>`
+        : ''
+    }<a class="pill" id="sopgo" href="https://amway.co.th/my-subscriptions" target="_blank" rel="noopener noreferrer">เปิดหน้า SOP ใน Amway</a><p>สมัคร สั่งซื้อ หรือยกเลิกจริง ต้องทำใน Amway ที่นี่ไว้จดและคำนวณ</p>`;
+}
+// 7 วันสุดท้ายของเดือน ถ้ายังไม่ได้สั่ง เตือนในหน้าวันนี้ด้วย
+const sopDue = () => {
+  const R = roundOf(today, s.ord);
+  return !R.sent && Object.keys(s.sop || {}).some((i) => uses(i) && turn(s.sop[i], R.m)) ? R : null;
+};
+const askSop = () => {
+  const R = sopDue(),
+    left = R?.open ? +lastDay(R.m).slice(8) - +today.slice(8) : 99;
+  $('sopn').hidden = left > 6;
+  if (left <= 6)
+    $('sopn').firstElementChild.textContent =
+      `${left ? `เหลืออีก ${left} วัน` : 'วันนี้วันสุดท้าย'} ยังไม่ได้สั่ง SOP รอบ${monthOf(R.m, { month: 'long' })}`;
+};
 function stock() {
   const L = Object.entries(I)
     .map(([i, x]) => ({ i, x, l: left(i), dl: daysLeft(i) }))
@@ -2745,26 +2803,55 @@ $('stock').onclick = (e) => {
     b.id,
   );
 };
+$('mysop').onclick = (e) => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  const { so, sp, sk, sm, sx } = b.dataset;
+  if (so) {
+    sopI = sopI === so ? '' : so;
+    stock();
+    return $(b.id).focus({ preventScroll: true });
+  }
+  const i = sp || sopI,
+    sop = { ...s.sop },
+    P = plan();
+  if (!i) return;
+  push();
+  delete ordQ[i];
+  if (sx) {
+    delete sop[i];
+    sopI = '';
+  } else if (sp) {
+    sop[i] = P.sent ? addMonth(P.m, 1) : P.m;
+    sopI = i;
+  } else {
+    const g = progOf(sop[i], P.m),
+      t = sk || g.type;
+    sop[i] = (sm ? addMonth(g.start, +sm) : g.start) + (t === '6' ? '' : '/' + t);
+  }
+  s.sop = sop;
+  put(
+    sx
+      ? `เลิกนับ ${I[i].n} เป็น SOP แล้ว`
+      : sp
+        ? `${I[i].n} นับเป็น SOP แล้ว`
+        : sk
+          ? `${I[i].n} เป็นแบบ ${PROG[sk].n}แล้ว`
+          : `${I[i].n} เริ่มนับ ${monthOf(sop[i].slice(0, 7), MY)}`,
+    sx || sp ? 'so-' + i : b.id,
+  );
+};
+$('sopn').onclick = (e) => {
+  if (!e.target.closest('button')) return;
+  setShelf('stock');
+  show('shelf');
+  $('ord').scrollIntoView({ block: 'start' });
+};
 $('ord').onclick = (e) => {
   const b = e.target.closest('button');
   if (!b) return;
   const R = plan(),
     P = R.q;
-  if (b.id === 'sopb') {
-    sopOpen = !sopOpen;
-    stock();
-    return $('sopb').focus({ preventScroll: true });
-  }
-  if (b.dataset.sop) {
-    const i = b.dataset.sop,
-      sop = { ...s.sop };
-    push();
-    if (R.nth(i)) delete sop[i];
-    else sop[i] = R.m;
-    s.sop = sop;
-    delete ordQ[i];
-    return put(R.nth(i) ? `${I[i].n} ไม่มี SOP แล้ว` : `${I[i].n} นับเป็น SOP แล้ว`, b.id);
-  }
   if (b.id === 'unsent') {
     push();
     ordQ = Object.fromEntries(Object.keys(P).map((i) => [i, P[i]]));
@@ -2857,7 +2944,7 @@ $('wk').onclick = (e) => {
 $('jo').onclick = () => {
   free = true;
   $('ord').scrollIntoView({ behavior: SM });
-  ($('sent') || $('got') || $('sopb')).focus({ preventScroll: true });
+  ($('sent') || $('got'))?.focus({ preventScroll: true });
 };
 $('f1').onclick = () => {
   push();
@@ -3082,7 +3169,26 @@ const sync = createSync(
     get: () => shared(s),
     set: (v) => {
       const old = shared(s);
-      const { start, days, stock, log, use, name, goal, kg, cm, okf, oky, meds, own, plan, menu, sop, ord } = v;
+      const {
+        start,
+        days,
+        stock,
+        log,
+        use,
+        name,
+        goal,
+        kg,
+        cm,
+        okf,
+        oky,
+        meds,
+        own,
+        plan,
+        menu,
+        sop,
+        ord,
+        kept: keptAt,
+      } = v;
       s = {
         ...s,
         start,
@@ -3102,6 +3208,7 @@ const sync = createSync(
         menu: menu || {},
         sop: sop || {},
         ord: ord || null,
+        kept: keptAt || {},
       };
       // ย้อนกลับข้ามการ sync จะลบของที่อีกเครื่องจดไว้ จึงเริ่มประวัติใหม่
       rebase(old, shared(s));
@@ -3129,20 +3236,50 @@ const GKEY = 'imm1-kept';
 let gOn = false,
   gBusy = '',
   gFile = null;
-const kept = (k) => {
+// s.kept = { ที่เก็บ: { c: ป้ายของรหัส, d: วันที่ } } sync ไปทุกเครื่อง ป้ายบอกได้แค่ว่ารหัสเดิมหรือไม่ ย้อนเป็นรหัสไม่ได้
+const tagOf = (t = '') => {
+  let h = 2166136261;
+  for (const c of t) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0;
+  return ((h ^ (h >>> 16)) & 65535).toString(16).padStart(4, '0');
+};
+const keptHere = (k) => {
   try {
-    return !!sync.code && JSON.parse(store.getItem(GKEY))?.[k] === sync.code;
+    return JSON.parse(store.getItem(GKEY))?.[k] === sync.code;
   } catch {
     return false;
   }
 };
+const kept = (k) => !!sync.code && (s.kept?.[k]?.c === tagOf(sync.code) || keptHere(k));
 const keepMark = (k) => {
   try {
     const o = JSON.parse(store.getItem(GKEY)) || {};
     store.setItem(GKEY, JSON.stringify({ ...o, [k]: sync.code }));
   } catch {}
+  s.kept = { ...s.kept, [k]: { c: tagOf(sync.code), d: today } };
+  save();
   sync.markSeen();
 };
+// รหัสอยู่ที่ไหนแล้วบ้าง แอปเปิดดูใน 1Password ไม่ได้ จึงเชื่อตามที่เคยกดยืนยัน
+function keptView() {
+  const row = (ok, name, text) =>
+      `<li class="${ok ? 'y' : ''}"><i aria-hidden="true">${ok ? '✓' : '!'}</i><span><b>${name}</b><small>${text}</small></span></li>`,
+    at = (k) => {
+      const x = s.kept?.[k];
+      return kept(k)
+        ? `เก็บแล้ว${x?.d ? ' ' + th(new Date(x.d + 'T12:00')) : ''}`
+        : x
+          ? 'รหัสเปลี่ยนแล้ว ต้องเก็บใหม่'
+          : 'ยังไม่ได้เก็บ';
+    };
+  $('syk').hidden = !sync.on;
+  $('syk').innerHTML = !sync.on
+    ? ''
+    : '<h4>รหัสนี้เก็บไว้ที่ไหนแล้ว</h4><ul>' +
+      row(true, 'เครื่องนี้', lock.on ? 'เก็บแบบเข้ารหัส เปิดด้วย passkey' : 'อยู่ในแอป ถ้าลบแอปหรือเครื่องหายจะหายไปด้วย') +
+      row(kept('p'), '1Password หรือรหัสผ่าน iPhone', at('p')) +
+      (gOn || s.kept?.g ? row(kept('g'), 'Google Drive', at('g')) : '') +
+      '</ul><p>เซิร์ฟเวอร์ไม่มีรหัสนี้ มีแค่ข้อมูลที่เข้ารหัสแล้ว</p>';
+}
 const btn = (k, t, go = '') => `<button class="${go || 'pill'}" id="sy-${k}" data-sy="${k}">${t}</button>`;
 // ยังไม่ได้เก็บรหัสไว้ที่ไหนเลย เตือนด้วยจุดที่เมนูเท่านั้น
 function codeDot() {
@@ -3170,8 +3307,8 @@ function syncView() {
       ? 'ข้อมูล sync ถูกลบหรือเปลี่ยนรหัสจากอีกเครื่อง จึงหยุด sync ข้อมูลในเครื่องนี้ยังอยู่'
       : 'ให้ iPhone กับ Mac เห็นข้อมูลเดียวกัน ไม่ต้องสมัคร ข้อมูลถูกเข้ารหัสในเครื่องก่อนส่ง เราเปิดอ่านไม่ได้';
   if (gBusy) $('sys').textContent = gBusy;
-  else if (on && kept('g')) $('sys').textContent += ' รหัสอยู่ใน Google Drive ของคุณแล้ว';
   $('syq').hidden = !(on && syOpen === 'share');
+  keptView();
   $('pwf').hidden = !(on && syOpen === 'pass');
   $('syj').hidden = !joining;
   const focus = document.activeElement?.id;
@@ -3196,7 +3333,7 @@ function syncView() {
                 btn('passok', 'มีแล้ว') +
                 btn('copy', 'คัดลอกรหัส')
               : syOpen === 'pass'
-                ? btn('back', 'ปิด')
+                ? btn('passok', 'เก็บไว้แล้ว ไปต่อ') + btn('back', 'ปิด')
                 : syOpen === 'share'
                   ? btn('copy', 'คัดลอกรหัส') + btn('back', 'ซ่อนรหัส')
                   : btn('pass', 'เก็บใน 1Password / รหัสผ่าน iPhone') +
@@ -3519,15 +3656,39 @@ $('pwf').onsubmit = async (e) => {
   e.preventDefault();
   const id = $('pwu').value.trim() || 'Meehaeng',
     password = $('pwc').value;
-  if ((await readCode(password)) !== sync.code) return snackNow('รหัสในช่องถูกแก้ไป กดปิดแล้วเปิดใหม่');
+  // ตัวจัดการรหัสผ่านบางตัวเติมรหัสที่สุ่มใหม่ทับ
+  if ((await readCode(password)) !== sync.code) {
+    $('pwc').value = pretty(sync.code);
+    return snackNow('รหัสในช่องถูกเปลี่ยน ใส่รหัสจริงกลับให้แล้ว กดบันทึกอีกครั้ง');
+  }
+  $('pwb').disabled = true;
+  $('pwb').textContent = 'กำลังบันทึก';
+  // ส่วนเสริมของเบราว์เซอร์อาจไม่ตอบกลับเลย จึงรอได้ไม่เกิน 3 วินาที
   if (window.PasswordCredential) {
     try {
-      await navigator.credentials.store(new PasswordCredential({ id, name: 'Meehaeng', password }));
+      await Promise.race([
+        navigator.credentials.store(new PasswordCredential({ id, name: 'Meehaeng', password })),
+        new Promise((ok) => setTimeout(ok, 3000)),
+      ]);
     } catch {}
   }
+  const next = () => {
+    $('pwb').disabled = false;
+    $('pwb').textContent = 'บันทึกในตัวจัดการรหัสผ่าน';
+    if (syOpen !== 'pass') return;
+    syOpen = 'passed';
+    syncView();
+  };
   try {
     sessionStorage.setItem('imm1-pass', '1');
-  } catch {}
+  } catch {
+    return next();
+  }
+  // ถ้าหน้าไม่ยอมโหลดใหม่ ก็ไปขั้นต่อไปในหน้าเดิม
+  setTimeout(() => {
+    sessionStorage.removeItem('imm1-pass');
+    next();
+  }, 4000);
   location.replace('./');
 };
 // ช่องข้อมูลใช้ร่วมกันทั้งหน้าต้อนรับและหน้าฉัน
@@ -4851,7 +5012,9 @@ function bellPlan() {
       });
     days.push({ date, off: !!d.off, items });
   }
-  const plan = remind(days, bell.mode, Date.now());
+  const plan = remind(days, bell.mode, Date.now()),
+    R = bell.mode !== 'med' && sopDue();
+  if (R) plan.push(...sopBells(R.m, Date.now()));
   if (bellTry > Date.now() - 6e5)
     plan.unshift({ kind: 'try', t: bellTry, title: 'Meehaeng', body: 'แจ้งเตือนใช้งานได้แล้ว' });
   return plan;
@@ -4883,8 +5046,8 @@ function bellView() {
         : !on
           ? 'เตือนเฉพาะที่ยังไม่ได้จด จดแล้วไม่กวน'
           : {
-              few: 'อาหารเสริมเตือนวันละครั้งตอนค่ำ เฉพาะวันที่ยังจดไม่ครบ ส่วนยาเตือนตามเวลา',
-              each: 'เตือนหลังเวลาของแต่ละมื้อครึ่งชั่วโมง เฉพาะมื้อที่ยังไม่จด ส่วนยาเตือนตามเวลา',
+              few: 'อาหารเสริมเตือนวันละครั้งตอนค่ำ เฉพาะวันที่ยังจดไม่ครบ ส่วนยาเตือนตามเวลา SOP ที่ยังไม่ได้สั่งเตือน 2 ครั้งก่อนหมดเดือน',
+              each: 'เตือนหลังเวลาของแต่ละมื้อครึ่งชั่วโมง เฉพาะมื้อที่ยังไม่จด ส่วนยาเตือนตามเวลา SOP ที่ยังไม่ได้สั่งเตือน 2 ครั้งก่อนหมดเดือน',
               med: 'เตือนตามเวลายาเท่านั้น',
             }[bell.mode]);
   const focus = document.activeElement?.id;

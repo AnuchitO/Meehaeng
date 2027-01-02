@@ -23,6 +23,7 @@ const FIELDS = [
   'menu',
   'sop',
   'ord',
+  'kept',
 ];
 // รายการในแอป หรือที่กรอกเองซึ่งมากับข้อมูลชุดเดียวกัน
 const item = (own) => (i) => (isOwn(i) ? Object.hasOwn(own, i) : Object.hasOwn(I, i));
@@ -131,6 +132,14 @@ export function clean(o) {
       const x = /^r[a-z0-9]{1,12}$/.test(id) && obj(m) && cleanMed(m);
       if (x) out.meds[id] = x;
     }
+  }
+  if (obj(o.kept)) {
+    const kept = {};
+    for (const k of ['p', 'g']) {
+      const x = o.kept[k];
+      if (obj(x) && /^[0-9a-f]{4}$/.test(x.c)) kept[k] = { c: x.c, d: DAY.test(x.d) ? x.d : '' };
+    }
+    if (Object.keys(kept).length) out.kept = kept;
   }
   if (o.okf) out.okf = 1;
   if (DAY.test(o.oky)) out.oky = o.oky;
@@ -241,6 +250,7 @@ export function merge(base, local, remote) {
   if (local.plan || remote.plan) out.plan = each(b.plan, local.plan, remote.plan, side);
   if (local.menu || remote.menu) out.menu = each(b.menu, local.menu, remote.menu, side);
   if (local.sop || remote.sop) out.sop = each(b.sop, local.sop, remote.sop, side);
+  if (local.kept || remote.kept) out.kept = each(b.kept, local.kept, remote.kept, (x, y) => (y.d > x.d ? y : x));
   const ord = three(b.ord, local.ord, remote.ord, laterOrd);
   if (ord) out.ord = ord;
   // ของที่กรอกเองไม่เคยถูกลบ แค่เลิกใช้ เพื่อให้ประวัติเดิมยังมีชื่อ
