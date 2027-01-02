@@ -1682,19 +1682,21 @@ const proteinCard = (q) => {
         : '';
   const [head, text] =
     q.got > q.high * 1.1
-      ? ['มากเกินช่วงที่แนะนำแล้ว', `วันนี้ไม่ต้องเพิ่มโปรตีนแล้ว ควรได้ ${q.low}–${q.high} กรัม`]
+      ? ['มากเกินช่วงที่แนะนำแล้ว', `วันนี้ไม่ต้องเพิ่มโปรตีนแล้ว`]
       : !q.lack
-        ? ['ถึงเป้าแล้ว', `ได้อีกไม่เกิน ${q.high} กรัมก็ยังพอดี`]
+        ? ['ถึงเป้าแล้ว', `ไม่ต้องเพิ่มแล้ว ถ้าจะกินอีก รวมทั้งวันไม่ควรเกิน ${q.high} กรัม`]
         : !q.short
           ? [
               `ยังขาดอีก ${q.lack} กรัม`,
-              `กินที่เหลือตามแผน (${rest}) จะได้อีกราว ${Math.round(q.soon)} กรัม ถึงเป้าได้ ไม่ต้องหาเพิ่ม${spare}`,
+              `กินที่เหลือตามแผน (${rest}) จะได้อีกราว ${Math.round(q.soon)} กรัม${spare ? ' ถึงเป้า' : ` รวมเป็นราว ${Math.round(q.got + q.soon)} กรัม ถึงเป้า ไม่ต้องหาเพิ่ม`}${spare}`,
             ]
           : [
               `ยังขาดอีก ${q.lack} กรัม`,
               `${rest ? `ที่เหลือตามแผน (${rest}) ให้ราว ${Math.round(q.soon)} กรัม ยังไม่พอ ` : ''}เพิ่ม${more.t}`,
             ];
-  return `<div class="prt"><span><strong>${g}</strong> / ${q.low} กรัม</span><b class="${q.lack ? '' : q.got > q.high * 1.1 ? 'much' : 'ok'}">${head}</b></div><div class="bar2" role="img" aria-label="ได้โปรตีนแล้ว ${g} กรัม จากเป้า ${q.low} กรัม"><div class="s2" style="width:${(q.got / full) * 100}%"></div>${later ? `<div class="fd" style="width:${(later / full) * 100}%"></div>` : ''}</div>${q.lack && q.soon ? '<div class="pk"><span><i class="a"></i>ได้แล้ว</span><span><i class="b"></i>จะได้จากที่เหลือตามแผน</span></div>' : ''}<p>${text}</p>${more ? more.pic : ''}${q.lack && late.length ? `<p class="lt">${list(late)} ยังไม่ได้จด ถ้ากินแล้ว จดไว้ตัวเลขจะตรงขึ้น</p>` : ''}${q.edited?.length ? `<p class="lt">แก้อาหาร${list(q.edited)}ไว้แล้ว แต่ยังไม่นับ จนกว่าจะกดว่ากินแล้ว ที่การ์ดของมื้อนั้น</p>` : ''}`;
+  // ตอบให้ชัดก่อนว่าต้องกินเท่าไร เลขเดียว แล้วค่อยบอกว่าได้เท่าไรแล้ว
+  const goal = `<div class="pgo"><span>เป้าโปรตีนของคุณ</span><b>วันละ ${q.low} กรัม</b><small>${s.kg ? `น้ำหนัก ${s.kg} กก.` : 'ยังไม่ได้ใส่น้ำหนัก ใช้ 60 กก.'} × ${PL()} กรัม</small><small>กินมากกว่านี้ได้ แต่ไม่ต้องเกิน ${q.high} กรัม</small></div>`;
+  return `${goal}<div class="prt"><span>${q.now || 'ได้แล้ว'} <strong>${g}</strong> กรัม</span><b class="${q.lack ? '' : q.got > q.high * 1.1 ? 'much' : 'ok'}">${head}</b></div><div class="bar2" role="img" aria-label="ได้โปรตีนแล้ว ${g} กรัม จากเป้า ${q.low} กรัม"><div class="s2" style="width:${(q.got / full) * 100}%"></div>${later ? `<div class="fd" style="width:${(later / full) * 100}%"></div>` : ''}</div>${q.lack && q.soon ? '<div class="pk"><span><i class="a"></i>ได้แล้ว</span><span><i class="b"></i>จะได้จากที่เหลือตามแผน</span></div>' : ''}<p>${text}</p>${more ? more.pic : ''}${q.lack && late.length ? `<p class="lt">${list(late)} ยังไม่ได้จด ถ้ากินแล้ว จดไว้ตัวเลขจะตรงขึ้น</p>` : ''}${q.edited?.length ? `<p class="lt">แก้อาหาร${list(q.edited)}ไว้แล้ว แต่ยังไม่นับ จนกว่าจะกดว่ากินแล้ว ที่การ์ดของมื้อนั้น</p>` : ''}`;
 };
 const mealNow = () => {
   const f = day().f || {},
@@ -2069,12 +2071,22 @@ function nutri() {
   const q =
     mode === 't'
       ? proteinToday()
-      : { low, high, got: (v.pro || 0) + fo, from: [], next: [], late: [], dose: [], soon: 0 };
+      : {
+          low,
+          high,
+          got: (v.pro || 0) + fo,
+          from: [],
+          next: [],
+          late: [],
+          dose: [],
+          soon: 0,
+          now: mode === 'a' ? 'เฉลี่ยได้' : 'จะได้',
+        };
   if (mode !== 't') q.short = q.lack = Math.max(0, Math.ceil(low - q.got));
   $('proh').textContent = { t: 'โปรตีนวันนี้', a: 'โปรตีนเฉลี่ยวันละ', p: 'โปรตีนถ้ากินครบแผน' }[mode];
   $('pro').innerHTML =
     `${proteinCard(q)}${q.from.length ? `<div class="src">${q.from.map((x) => `<span>${x.pic}${x.n} <b>${nf(x.g)} ก.</b></span>`).join('')}</div>` : ''}${mode === 'a' ? `<p class="lt">เฉลี่ยจาก ${nDays} วันที่จดไว้ ไม่รวมวันนี้ มื้อที่ลืมจดจะทำให้ตัวเลขต่ำกว่าจริง</p>` : ''}
-  <div class="bd"><span>หนัก ${kg} กก. สูง ${cm} ซม.</span><button class="pill" id="tome">แก้ในหน้าฉัน</button><span>เป้าหมายคือวันละ ${low}–${high} กรัม BMI ${bmi.toFixed(1)}${bmi >= 18.5 && bmi < 23 ? ' ปกติ' : bmi < 18.5 ? ' ต่ำกว่าเกณฑ์' : ' สูงกว่าเกณฑ์เอเชีย'}</span></div>`;
+  <div class="bd"><span>หนัก ${kg} กก. สูง ${cm} ซม.</span><button class="pill" id="tome">แก้ในหน้าฉัน</button><span>ส่วนสูงใช้คิด BMI ไม่มีผลกับโปรตีน BMI ${bmi.toFixed(1)}${bmi >= 18.5 && bmi < 23 ? ' ปกติ' : bmi < 18.5 ? ' ต่ำกว่าเกณฑ์' : ' สูงกว่าเกณฑ์เอเชีย'}</span></div>`;
   const give = {
     p: 'โปรตีน 17.5 กรัมต่อช้อน',
     dx: 'วิตามิน แร่ธาตุ และสารสกัดพืช',
@@ -3022,7 +3034,7 @@ const mini = (n) =>
   `<ellipse cx="180" cy="300" rx="104" ry="9" fill="#17293b" opacity=".18"/><circle cx="180" cy="180" r="128" fill="#fff" opacity=".28"/><path d="M88 196Q58 214 62 206M272 196Q302 214 298 206" stroke="#fff" stroke-width="20" stroke-linecap="round" fill="none"/><g transform="translate(103 -83) scale(.77)"><g class="grow">${n < 0 ? '' : tree(n)}</g></g><path d="M180 70c66 0 104 52 104 124 0 68-42 106-104 106S76 262 76 194C76 122 114 70 180 70z" fill="#fff"/><ellipse cx="112" cy="142" rx="13" ry="8" fill="#ffb3a0"/><ellipse cx="248" cy="142" rx="13" ry="8" fill="#ffa48f"/>${n > 7 ? '<path d="M128 124q10-12 20 0M212 124q10-12 20 0" fill="none" stroke="#17293b" stroke-width="5" stroke-linecap="round"/><path d="M158 131q22 30 44 0z" fill="#b83a2b"/>' : '<circle cx="138" cy="122" r="8" fill="#17293b"/><circle cx="222" cy="122" r="8" fill="#17293b"/><circle cx="141" cy="119" r="2.600" fill="#fff"/><circle cx="225" cy="119" r="2.600" fill="#fff"/><path d="M166 132q14 13 28 0" fill="none" stroke="#17293b" stroke-width="4.500" stroke-linecap="round"/>'}<ellipse cx="180" cy="212" rx="80" ry="57" fill="#d8f1fb"/><path d="M116 196q8-26 34-34" stroke="#fff" stroke-width="7" fill="none" stroke-linecap="round" opacity=".85"/>`;
 const pro = () => {
   const k = s.kg || 60;
-  return `${Math.round(k * PL())}–${Math.round(k * 2)} กรัม`;
+  return `${Math.round(k * PL())} กรัม`;
 };
 // sync ระหว่างเครื่อง เปิดเมื่อผู้ใช้เลือกเอง
 const SKEY = 'imm1-sync';

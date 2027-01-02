@@ -3645,3 +3645,21 @@ body.veil > * {
 #shelf {
   touch-action: pan-y pinch-zoom;
 }
+
+.pgo {
+  background: #dff3e8;
+  border-radius: 18px;
+  padding: 10px 14px;
+  margin-bottom: 14px;
+}
+.pgo b {
+  display: block;
+  font:
+    500 26px/1.25 Mitr,
+    'Noto Sans Thai',
+    sans-serif;
+}
+.pgo small {
+  display: block;
+  font-size: 14px;
+}
