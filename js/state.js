@@ -1,4 +1,5 @@
 // ข้อมูลที่ sync และสำรองได้ พร้อมตรวจความถูกต้อง และรวมข้อมูลจากหลายเครื่อง
+import { cleanMenu } from './dish.js';
 import { cleanNu } from './food.js';
 import { I, S, SLOTS, cleanOwn, cleanPlan, isOwn, plainName, round2 } from './catalog.js';
 
@@ -18,6 +19,7 @@ const FIELDS = [
   'meds',
   'own',
   'plan',
+  'menu',
 ];
 // รายการในแอป หรือที่กรอกเองซึ่งมากับข้อมูลชุดเดียวกัน
 const item = (own) => (i) => (isOwn(i) ? Object.hasOwn(own, i) : Object.hasOwn(I, i));
@@ -62,6 +64,9 @@ function cleanDay(d, has) {
       if (Array.isArray(z) && num(z[0], 1, 3)) out.f[k] = [Math.round(+z[0]), +z[1] || 0];
     }
   }
+  // อาหารที่แก้เองในแต่ละมื้อของวันนั้น
+  const fm = cleanMenu(d.fm);
+  if (fm) out.fm = fm;
   return out;
 }
 
@@ -91,6 +96,8 @@ export function clean(o) {
   if (Object.keys(own).length) out.own = own;
   const plan = cleanPlan(o.plan, (i) => has(i) && !own[i]?.f);
   if (Object.keys(plan).length) out.plan = plan;
+  const menu = cleanMenu(o.menu);
+  if (menu) out.menu = menu;
   for (const [k, d] of Object.entries(o.days)) {
     if (!DAY.test(k) || !obj(d) || !obj(d.t)) return null;
     out.days[k] = cleanDay(d, has);
@@ -156,6 +163,10 @@ const mergeDay = (l, r, b = { t: {} }) => {
     cof: three(b.cof, l.cof, r.cof, Math.max),
   };
   if (l.f || r.f) out.f = each(b.f, l.f, r.f, (x, y) => (y[1] > x[1] ? y : x));
+  if (l.fm || r.fm) {
+    const fm = each(b.fm, l.fm, r.fm, mine);
+    if (Object.keys(fm).length) out.fm = fm;
+  }
   if (l.r || r.r) out.r = each(b.r, l.r, r.r, Math.min);
   if (l.x || r.x) {
     const x = each(b.x, l.x, r.x, mine);
@@ -220,6 +231,7 @@ export function merge(base, local, remote) {
   }
   if (local.meds || remote.meds) out.meds = each(b.meds, local.meds, remote.meds, side);
   if (local.plan || remote.plan) out.plan = each(b.plan, local.plan, remote.plan, side);
+  if (local.menu || remote.menu) out.menu = each(b.menu, local.menu, remote.menu, side);
   // ของที่กรอกเองไม่เคยถูกลบ แค่เลิกใช้ เพื่อให้ประวัติเดิมยังมีชื่อ
   if (local.own || remote.own) out.own = { ...local.own, ...remote.own, ...each(b.own, local.own, remote.own, side) };
   const u = three(b.use, local.use, remote.use, (l, r) =>

@@ -76,9 +76,15 @@ export async function openKeys(code) {
 }
 
 // รุ่น 2 เพิ่มข้อมูลยา รุ่น 3 เพิ่มรายการกินเพิ่ม รุ่น 4 เพิ่มของกินและหน่วยใหม่ รุ่น 5 เพิ่มสารอาหารของของกิน แอปรุ่นเก่าจะเปิดไม่ได้ จึงไม่เผลอเขียนทับแล้วทำข้อมูลใหม่หาย
-const AAD = ['meehaeng/v6', 'meehaeng/v5', 'meehaeng/v4', 'meehaeng/v3', 'meehaeng/v2', 'meehaeng/v1'].map((t) =>
-  enc.encode(t),
-);
+const AAD = [
+  'meehaeng/v7',
+  'meehaeng/v6',
+  'meehaeng/v5',
+  'meehaeng/v4',
+  'meehaeng/v3',
+  'meehaeng/v2',
+  'meehaeng/v1',
+].map((t) => enc.encode(t));
 
 export async function seal(key, value) {
   const json = enc.encode(JSON.stringify(value));
