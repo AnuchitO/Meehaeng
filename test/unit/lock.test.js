@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { box, codeKey, passKey, unbox } from '../js/lock.js';
+import { box, codeKey, passKey, unbox } from '../../js/lock.js';
 
 const prf = new Uint8Array(32).fill(7);
 const data = new TextEncoder().encode('ข้อมูลยา');

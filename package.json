@@ -1,15 +1,22 @@
 {
   "name": "meehaeng",
-  "version": "0.21.3",
+  "version": "0.21.4",
   "private": true,
   "type": "module",
   "description": "A playful supplement and meal tracker in Thai. Data is end-to-end encrypted before it leaves the device.",
   "license": "MIT",
   "scripts": {
     "start": "node scripts/serve.js",
-    "test": "node --test"
+    "test": "node --test",
+    "test:unit": "node --test \"test/unit/*.test.js\"",
+    "test:integration": "node --test \"test/integration/*.test.js\"",
+    "test:e2e": "playwright test",
+    "check": "npm test && npm run test:e2e"
   },
   "engines": {
     "node": ">=20"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.63.0"
   }
 }

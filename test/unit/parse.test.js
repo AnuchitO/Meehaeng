@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parse } from '../js/parse.js';
+import { parse } from '../../js/parse.js';
 
 test('กินครบ', () => assert.equal(parse('กินชุดเช้าครบแล้ว').all, true));
 test('กินครบแต่ข้ามบางตัว', () => {

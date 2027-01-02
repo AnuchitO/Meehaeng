@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { remind } from '../js/remind.js';
+import { remind } from '../../js/remind.js';
 
 const at = (d, t) => new Date(`${d}T${t}`).getTime();
 const D = ['2026-12-31', '2027-01-01', '2027-01-02', '2027-01-03', '2027-01-04'];

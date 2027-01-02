@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { baseDish, cleanDish, cleanMenu, picOf, stepDish, sumDish } from '../js/dish.js';
-import { clean, merge } from '../js/state.js';
+import { baseDish, cleanDish, cleanMenu, picOf, stepDish, sumDish } from '../../js/dish.js';
+import { clean, merge } from '../../js/state.js';
 
 const T = '2027-01-02',
   near = (a, b) => assert.ok(Math.abs(a - b) < 0.01, `${a} ${b}`);

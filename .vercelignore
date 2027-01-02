@@ -1,6 +1,9 @@
-test
-scripts/serve.js
+e2e
+playwright.config.js
+test-results
+playwright-report
 supabase
 .claude
 .mcp.json
 skills-lock.json
+scripts/serve.js

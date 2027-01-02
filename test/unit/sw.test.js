@@ -11,7 +11,7 @@ const run = async (plan) => {
     registration: { showNotification: async (title, o) => shown.push([title, o.body, o.tag]) },
   };
   const caches = { open: async () => ({ match: async () => plan && Response.json(plan) }) };
-  vm.runInNewContext(readFileSync(new URL('../sw.js', import.meta.url), 'utf8'), { self, caches, URL, Date });
+  vm.runInNewContext(readFileSync(new URL('../../sw.js', import.meta.url), 'utf8'), { self, caches, URL, Date });
   let wait;
   on.push({ waitUntil: (p) => (wait = p) });
   await wait;

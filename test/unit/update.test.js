@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { isNewer, readVersion } from '../js/update.js';
+import { isNewer, readVersion } from '../../js/update.js';
 
 const old = { version: '0.7.0', deployed: '2026-12-31T14:00:00.000Z', commit: 'aaaaaaa' };
 const web = (o) => ({ version: '0.8.0', deployed: '2026-12-31T15:00:00.000Z', commit: 'bbbbbbb', ...o });

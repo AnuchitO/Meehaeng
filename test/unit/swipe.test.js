@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { swipeOf } from '../js/swipe.js';
+import { swipeOf } from '../../js/swipe.js';
 
 const go = (x, y, dx, dy, ms = 200) => swipeOf({ x, y, t: 0 }, { x: x + dx, y: y + dy, t: ms }, 375);
 test('ปัดซ้ายไปแท็บถัดไป ปัดขวาย้อนกลับ', () => {

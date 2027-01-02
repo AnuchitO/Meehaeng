@@ -12,6 +12,7 @@ const SHELL = [
   'js/food.js',
   'js/google.js',
   'js/install.js',
+  'js/intake.js',
   'js/label.js',
   'js/lock.js',
   'js/main.js',

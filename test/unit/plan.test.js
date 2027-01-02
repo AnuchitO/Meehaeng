@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { CORE, I, S, cleanPlan, dueOn, setOwn, setPlan, setUsed } from '../js/catalog.js';
-import { clean, merge } from '../js/state.js';
+import { CORE, I, S, cleanPlan, dueOn, setOwn, setPlan, setUsed } from '../../js/catalog.js';
+import { clean, merge } from '../../js/state.js';
 
 const T = '2027-01-02';
 const set = (plan, used = ['c', 'k'], today = T) => {

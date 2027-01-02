@@ -1,6 +1,6 @@
 import test, { afterEach, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { GET, POST, SCOPE } from '../api/google.js';
+import { GET, POST, SCOPE } from '../../api/google.js';
 
 const real = globalThis.fetch;
 beforeEach(() => Object.assign(process.env, { GOOGLE_CLIENT_ID: 'cid', GOOGLE_CLIENT_SECRET: 'top-secret' }));

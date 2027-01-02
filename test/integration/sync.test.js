@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { newCode, openKeys, pretty, readCode, seal, unseal } from '../js/crypto.js';
-import { clean, same } from '../js/state.js';
-import { createSync } from '../js/sync.js';
+import { newCode, openKeys, pretty, readCode, seal, unseal } from '../../js/crypto.js';
+import { clean, same } from '../../js/state.js';
+import { createSync } from '../../js/sync.js';
 
 const D = '2026-12-31';
 const base = () => clean({ start: D, days: {}, stock: {}, log: [] });

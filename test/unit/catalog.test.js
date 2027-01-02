@@ -1,6 +1,6 @@
 import test, { afterEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { CORE, coreOf, goalOf, isFull, setDoses, setUsed, slotAt, stage, total } from '../js/catalog.js';
+import { CORE, coreOf, goalOf, isFull, setDoses, setUsed, slotAt, stage, total } from '../../js/catalog.js';
 
 afterEach(() => setUsed(null));
 const at = (h, m = 0) => slotAt(new Date(2026, 11, 31, h, m));

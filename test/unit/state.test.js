@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { clean, merge, same } from '../js/state.js';
+import { clean, merge, same } from '../../js/state.js';
 
 const mk = (o = {}) => clean({ start: '2026-12-31', days: {}, stock: {}, log: [], ...o });
 const day = (t, more = {}) => ({ t, lift: false, cof: 0, ...more });

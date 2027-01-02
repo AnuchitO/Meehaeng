@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { gather, guess, isFood, readFacts, readLabel } from '../js/label.js';
+import { gather, guess, isFood, readFacts, readLabel } from '../../js/label.js';
 
 const words = (text, h = 40) => text.split(/\s+/).map((t) => ({ text: t, h }));
 const ids = (w) =>

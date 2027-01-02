@@ -34,6 +34,23 @@ import {
 import { COMMON, MAC, RDI, sum, times } from './food.js';
 import { lock, store } from './lock.js';
 import { MOST, PICKS, baseDish, cleanDish, picOf, stepDish, sumDish } from './dish.js';
+import {
+  ATE as FF,
+  MEAL_AT as FT,
+  NU,
+  extras,
+  foodNu,
+  isMeal,
+  mealP,
+  nuOf,
+  proOf,
+  proteinDay,
+  replanDay,
+  settleDay,
+  shiftDay,
+  slotOf,
+  xFood,
+} from './intake.js';
 import { onSwipe } from './swipe.js';
 import { FOOD, GAPS, WHEN, activeOn, dosesOn, esc, hhmm, planDay, tabOf, timeOf, waitUntil } from './meds.js';
 import { SYNC } from './config.js';
@@ -117,8 +134,6 @@ const slotNow = () => {
   const t = new Date();
   return t.getHours() * 60 + t.getMinutes() >= 630 && t.getHours() < 12 && tabsNow().includes('l') ? 'l' : slotAt(t);
 };
-// จดไว้ตอนไหน: ตัวที่ไม่กำหนดเวลาดูจากเวลาที่กดจด
-const slotOf = (k, t) => (k[0] !== 'a' ? k[0] : t > 1 ? slotAt(new Date(t)) : 'a');
 const edit = () => {
   const d = (s.days[today] ??= { t: {}, lift: false, cof: 0 });
   const mc = medsOf(d);
@@ -168,10 +183,6 @@ const rebase = (before, now) => {
   }
 };
 // ที่กินเพิ่มนอกแผน เรียงตามช่วงเวลา
-const extras = (d) =>
-  Object.entries(d.x || {}).sort(([, a], [, b]) => ORDER.indexOf(a.s) - ORDER.indexOf(b.s) || a.t - b.t);
-// ของกินที่ผู้ใช้เพิ่มเอง เช่น ทูน่ากระป๋อง จดเมื่อกินจริง ไม่นับเป็นอาหารเสริม
-const isMeal = (i) => !!I[i]?.f;
 const supTimes = (d) => [
   ...Object.values(d.t),
   ...extras(d)
@@ -317,13 +328,7 @@ const setDose = (n, k, on) => {
   else untake(k);
 };
 // กินของช่วง k ตอนช่วง to แทน: แผนของวันนั้นย้ายตามไปด้วย ช่วงเดิมจึงไม่ค้างและไม่นับซ้ำ
-const shiftDose = (n, k, to) => {
-  const d = editN(n),
-    q = to + k.slice(1);
-  if (k[0] === 'a' || !d.c.includes(k) || d.c.includes(q)) return setDose(n, k, true);
-  d.c = byOrder(d.c.map((x) => (x === k ? q : x)));
-  setDose(n, q, true);
-};
+const shiftDose = (n, k, to) => setDose(n, shiftDay(editN(n), k, to), true);
 const doneOn = (n, k) => {
   const d = day(key(ago(n)));
   return !!(k.includes(':') ? d.r?.[k] : d.t[k]);
@@ -1404,39 +1409,6 @@ function stock() {
   shelfView();
 }
 // ต่อ 1 มื้อที่กิน อ่านจากฉลากหน้าเว็บ Amway ไทย (Double X = ครบ 3 สี)
-const NU = {
-  p: { pro: 17.5 },
-  k: { pro: 17 },
-  o: { om: 500 },
-  q: {},
-  z: { zn: 15 },
-  c: { vc: 550 },
-  dx: {
-    ca: 375,
-    mg: 160,
-    ni: 10,
-    ve: 4.7,
-    b6: 0.9,
-    b2: 0.85,
-    b1: 0.75,
-    fo: 100,
-    bi: 75,
-    b12: 1,
-    io: 75,
-    zn: 7.5,
-    fe: 3.5,
-    mn: 1.6,
-    cu: 0.9,
-    va: 890,
-    se: 33,
-    cr: 60,
-    mo: 72,
-    vc: 30,
-    vd: 2.5,
-    pa: 3,
-  },
-  b: { pa: 6, ni: 16, bi: 50, b12: 2, b6: 1.4, b2: 1.4, b1: 1.1, fo: 200 },
-};
 // ชื่อ หน่วย เป้าต่อวัน เพดานต่อวัน หมายเหตุ
 const NT = {
   mg: ['แมกนีเซียม', 'มก.', 420, 350, 'เพดานนี้นับเฉพาะจากอาหารเสริม ถ้าเกินอาจท้องเสีย ยุโรปใช้เกณฑ์ต่ำกว่าคือ 250'],
@@ -1513,9 +1485,7 @@ const FD = {
   hen: HEN,
 };
 const SP = [32, 28, 18, 31, 14, 26, 26],
-  FT = { m: 9.5, n: 13.5, x: 16.5, e: 19 },
   FN = { m: 'มื้อเช้า', n: 'มื้อบ่าย', x: 'ก่อนเวท', e: 'มื้อเย็น' },
-  FF = [0, 0.6, 1, 1.4],
   FS = ['', 'ไม่ค่อยอิ่ม', 'พอดี', 'จุก'];
 const PL = () => (s.goal === 'grow' ? 1.6 : 1.4);
 const need = () => 10 * (s.kg || 60) + 6.25 * (s.cm || 172) - 165;
@@ -1595,13 +1565,6 @@ const meal = (k, wd = new Date().getDay(), old = null) => {
             t: 'ไม่อยากกินข้าวเย็น เปลี่ยนเป็น BodyKey 1 ซอง ไข่ต้ม 2 ฟอง และกล้วย 1 ลูก',
           };
 };
-// โปรตีนจากของกินที่จดเพิ่ม: พิมพ์กรัมเอง หรือคิดจากฉลากของตัวที่เพิ่มไว้
-const mealP = (x) => x.p || (x.i && isMeal(x.i) ? ((I[x.i].pro || 0) * x.n) / I[x.i].u : 0);
-const nuOf = (x) => (x.i ? (isMeal(x.i) ? times(I[x.i].nu, x.n / I[x.i].u) : {}) : x.nu || {});
-const foodNu = (d) => sum(Object.values(d.x || {}).map(nuOf));
-// โปรตีนของรายการที่จดเพิ่มหนึ่งรายการ ทั้งของกิน อาหารเสริม และที่พิมพ์เอง (ไม่ใส่ตัวเลข = 0)
-const proOf = (x) => mealP(x) || (x.i && !isMeal(x.i) ? ((NU[x.i]?.pro || 0) * x.n) / I[x.i].u : 0);
-const xFood = (d) => Object.values(d.x || {}).reduce((a, x) => a + mealP(x), 0);
 const foodP = (d, wd) =>
   xFood(d) +
   Object.entries(d.f || {}).reduce(
@@ -1617,39 +1580,23 @@ const planP = () =>
 function proteinToday() {
   const d = day(),
     now = new Date(),
-    h = now.getHours() + now.getMinutes() / 60,
-    low = Math.round((s.kg || 60) * PL()),
-    high = Math.round((s.kg || 60) * 2),
-    from = [];
-  const add = (n, g, pic) => {
-    const old = from.find((x) => x.n === n);
+    from = [],
+    q = proteinDay({
+      d,
+      core: coreOf(d),
+      meals: Object.fromEntries(MEALS.map((k) => [k, meal(k).p])),
+      hour: now.getHours() + now.getMinutes() / 60,
+      kg: s.kg || 60,
+      rate: PL(),
+    });
+  // ชื่อเดียวกันรวมเป็นรายการเดียว
+  for (const { i, meal: k, x, g } of q.parts) {
+    const n = i ? I[i].n : k ? FN[k] : extraName(x),
+      old = from.find((y) => y.n === n);
     if (old) old.g += g;
-    else if (g) from.push({ n, g, pic });
-  };
-  for (const k of Object.keys(d.t)) if (I[k.slice(1)]) add(I[k.slice(1)].n, NU[k.slice(1)]?.pro || 0, icon(k.slice(1)));
-  for (const k of MEALS) if (d.f?.[k]) add(FN[k], meal(k).p * (FF[d.f[k][0]] || 0), FD.rice);
-  for (const x of Object.values(d.x || {})) add(extraName(x), proOf(x), x.i ? icon(x.i) : FD.rice);
-  const got = from.reduce((a, x) => a + x.g, 0),
-    open = MEALS.filter((k) => !d.f?.[k]),
-    // มื้อที่เลยเวลามานานแล้ว อาจกินแล้วแต่ไม่ได้จด จึงไม่นับว่ายังจะได้
-    next = open.filter((k) => h < FT[k] + 2.5),
-    late = open.filter((k) => h >= FT[k] + 2.5),
-    dose = d.off ? [] : coreOf(d).filter((k) => !d.t[k] && NU[k.slice(1)]?.pro),
-    soon = next.reduce((a, k) => a + meal(k).p, 0) + dose.reduce((a, k) => a + NU[k.slice(1)].pro, 0),
-    lack = Math.max(0, low - Math.round(got));
-  return {
-    low,
-    high,
-    from,
-    got,
-    next,
-    late,
-    edited: open.filter((k) => d.fm?.[k]),
-    dose,
-    soon,
-    lack,
-    short: Math.max(0, Math.ceil(low - got - soon)),
-  };
+    else if (g) from.push({ n, g, pic: i || x?.i ? icon(i || x.i) : FD.rice });
+  }
+  return { ...q, from };
 }
 const addFood = (g) => {
   let hen = Math.floor(g / 31),
@@ -2522,12 +2469,11 @@ $('lift').onclick = () => {
   );
 };
 $('cof').onclick = () => {
+  // note() เก็บสภาพก่อนแก้ให้เองแล้ว แต่ไม่บันทึกและไม่วาดหน้าใหม่
+  if (!cofWait()) return go(note('เพิ่งดื่มกาแฟ').text);
   push();
-  const d = edit();
-  if (cofWait()) {
-    d.cof = 0;
-    go();
-  } else note('เพิ่งดื่มกาแฟ');
+  edit().cof = 0;
+  go('เอากาแฟ/ชาออกแล้ว');
 };
 $('rng').onclick = (e) => {
   const b = e.target.closest('button');
@@ -4261,42 +4207,8 @@ const useChanged = (was) => {
 };
 // แก้เฉพาะตัวที่แผนเปลี่ยน ที่ผู้ใช้ปรับไว้เฉพาะวันนี้ต้องอยู่เหมือนเดิม
 const replan = (was) => {
-  const d = s.days[today],
-    now = CORE();
-  if (!d) return;
-  d.c = byOrder([
-    ...planFor(d, today).filter((k) => now.includes(k) || !was.includes(k)),
-    ...now.filter((k) => !was.includes(k)),
-  ]);
-  settleToday(d);
-};
-// ที่จดไว้แล้วต้องไม่หายและไม่นับซ้ำ: ย้ายไปช่วงใหม่ของตัวเดิม ถ้าไม่มีให้เป็นรายการกินเพิ่ม
-// id ขึ้นต้น ep = มาจากแผน จึงกลับเข้าแผนช่วงไหนก็ได้ ส่วนที่ผู้ใช้จดเพิ่มเองต้องตรงช่วง
-const settleToday = (d) => {
-  for (const k of Object.keys(d.t)) {
-    const i = k.slice(1);
-    if (d.c.includes(k) || S[k[0]].opt.includes(i)) continue;
-    const to = d.c.find((q) => q.slice(1) === i && !d.t[q]);
-    if (to) d.t[to] = d.t[k];
-    else
-      (d.x ??= {})['ep' + Date.now().toString(36) + k.replace(/[^a-z0-9]/g, '').slice(0, 4)] = {
-        i,
-        n: I[i].u,
-        s: slotOf(k, d.t[k]) === 'a' ? 'm' : slotOf(k, d.t[k]),
-        t: d.t[k],
-      };
-    delete d.t[k];
-  }
-  for (const k of d.c) {
-    if (d.t[k]) continue;
-    const x = extras(d).find(
-      ([id, x]) => x.i === k.slice(1) && x.n === I[x.i].u && (k[0] === 'a' || x.s === k[0] || id.startsWith('ep')),
-    );
-    if (!x) continue;
-    d.t[k] = x[1].t;
-    delete d.x[x[0]];
-    if (!Object.keys(d.x).length) delete d.x;
-  }
+  const d = s.days[today];
+  if (d) replanDay(d, planFor(d, today), was, CORE());
 };
 // จัดเมนู: แต่ละตัวกินช่วงไหน บ่อยแค่ไหน หรือปรับเฉพาะวันนี้
 let mn = { v: 'all', open: '' };
@@ -4388,7 +4300,7 @@ $('menu').onclick = (e) => {
     push();
     const d = edit();
     d.c = CORE();
-    settleToday(d);
+    settleDay(d);
     put('วันนี้กลับไปตามแผนแล้ว');
   } else if (g === 'o') mn.open = mn.open === i ? '' : i;
   else if (g === 'w' && mn.v === 'day') {
@@ -4399,7 +4311,7 @@ $('menu').onclick = (e) => {
         v,
       );
     d.c = byOrder([...d.c.filter((k) => k.slice(1) !== i), ...w.map((k) => k + i)]);
-    settleToday(d);
+    settleDay(d);
     put(
       w.length ? `วันนี้กิน ${I[i].n} ${w.map((k) => (k === 'a' ? 'เวลาไหนก็ได้' : S[k].n)).join(' ')}` : `วันนี้ไม่กิน ${I[i].n}`,
     );

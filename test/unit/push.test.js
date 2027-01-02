@@ -1,6 +1,6 @@
 import test, { afterEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { DELETE, GET, PUT } from '../api/push.js';
+import { DELETE, GET, PUT } from '../../api/push.js';
 
 const real = globalThis.fetch;
 afterEach(() => (globalThis.fetch = real));

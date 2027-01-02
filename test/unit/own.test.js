@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { CORE, I, S, cleanOwn, setOwn, setUsed } from '../js/catalog.js';
-import { COMMON, cleanNu, sum, times } from '../js/food.js';
-import { parse } from '../js/parse.js';
-import { clean, merge } from '../js/state.js';
+import { CORE, I, S, cleanOwn, setOwn, setUsed } from '../../js/catalog.js';
+import { COMMON, cleanNu, sum, times } from '../../js/food.js';
+import { parse } from '../../js/parse.js';
+import { clean, merge } from '../../js/state.js';
 
 const cal = { n: 'แคลเซียม', u: 2, unit: 'เม็ด', w: ['m', 'e'], box: 60 };
 const D = '2026-12-31';

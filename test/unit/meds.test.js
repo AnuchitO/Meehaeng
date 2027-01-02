@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { dosesOn, esc, hhmm, planDay, waitUntil } from '../js/meds.js';
+import { dosesOn, esc, hhmm, planDay, waitUntil } from '../../js/meds.js';
 
 const D = '2026-12-31';
 const med = (o = {}) => ({ n: 'A', d: '1 เม็ด', w: ['m'], r: 'a', g: 0, s: D, o: 0, ...o });
