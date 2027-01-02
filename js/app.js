@@ -972,7 +972,7 @@ function render() {
     '--pg',
     page === 'today'
       ? { m: '#a5e3d3', l: '#b9e4a6', n: '#74d0f5', e: '#ffab8a' }[cur]
-      : { garden: '#d8f1fb', nut: '#f3f6fc', shelf: '#fff', me: '#e6f5ef' }[page],
+      : { garden: '#d8f1fb', nut: '#f3f6fc', shelf: '#fff', me: '#e6f5ef' }[page] || '#fff',
   );
   for (const b of $('nav').firstElementChild.children)
     b.dataset.p === page ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current');
@@ -1599,6 +1599,8 @@ const meal = (k, wd = new Date().getDay(), old = null) => {
 const mealP = (x) => x.p || (x.i && isMeal(x.i) ? ((I[x.i].pro || 0) * x.n) / I[x.i].u : 0);
 const nuOf = (x) => (x.i ? (isMeal(x.i) ? times(I[x.i].nu, x.n / I[x.i].u) : {}) : x.nu || {});
 const foodNu = (d) => sum(Object.values(d.x || {}).map(nuOf));
+// โปรตีนของรายการที่จดเพิ่มหนึ่งรายการ ทั้งของกิน อาหารเสริม และที่พิมพ์เอง (ไม่ใส่ตัวเลข = 0)
+const proOf = (x) => mealP(x) || (x.i && !isMeal(x.i) ? ((NU[x.i]?.pro || 0) * x.n) / I[x.i].u : 0);
 const xFood = (d) => Object.values(d.x || {}).reduce((a, x) => a + mealP(x), 0);
 const foodP = (d, wd) =>
   xFood(d) +
@@ -1626,8 +1628,7 @@ function proteinToday() {
   };
   for (const k of Object.keys(d.t)) if (I[k.slice(1)]) add(I[k.slice(1)].n, NU[k.slice(1)]?.pro || 0, icon(k.slice(1)));
   for (const k of MEALS) if (d.f?.[k]) add(FN[k], meal(k).p * (FF[d.f[k][0]] || 0), FD.rice);
-  for (const x of Object.values(d.x || {}))
-    add(extraName(x), mealP(x) || ((NU[x.i]?.pro || 0) * x.n) / (I[x.i]?.u || 1), x.i ? icon(x.i) : FD.rice);
+  for (const x of Object.values(d.x || {})) add(extraName(x), proOf(x), x.i ? icon(x.i) : FD.rice);
   const got = from.reduce((a, x) => a + x.g, 0),
     open = MEALS.filter((k) => !d.f?.[k]),
     // มื้อที่เลยเวลามานานแล้ว อาจกินแล้วแต่ไม่ได้จด จึงไม่นับว่ายังจะได้
@@ -1886,7 +1887,7 @@ function eat() {
   // ของที่จดเพิ่มกินไปแล้วจริง จึงรวมในยอดทั้งวันด้วย
   const dx = Object.values(day().x || {}),
     xk = Math.round(foodNu(day()).kc || 0),
-    xp = dx.reduce((a, x) => a + (mealP(x) || ((NU[x.i]?.pro || 0) * x.n) / (I[x.i]?.u || 1)), 0);
+    xp = dx.reduce((a, x) => a + proOf(x), 0);
   $('ept').innerHTML = proteinCard(proteinToday());
   $('et').textContent =
     `ถ้ากินครบทุกมื้อ ได้โปรตีนราว ${Math.round(planP() + xp)} ก. พลังงานราว ${(C + xk).toLocaleString('th-TH')} kcal${dx.length ? ' รวมของที่จดเพิ่มแล้ว' : ''}`;
