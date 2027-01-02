@@ -3637,3 +3637,11 @@ body.veil > * {
   background: #1d6b4f;
   color: #fff;
 }
+
+/* ปัดแนวนอนไว้เปลี่ยนแท็บ แนวตั้งเลื่อนหน้าตามปกติ */
+#stage,
+#prog,
+#nut,
+#shelf {
+  touch-action: pan-y pinch-zoom;
+}

@@ -34,6 +34,7 @@ import {
 import { COMMON, MAC, RDI, sum, times } from './food.js';
 import { lock, store } from './lock.js';
 import { MOST, PICKS, baseDish, cleanDish, picOf, stepDish, sumDish } from './dish.js';
+import { onSwipe } from './swipe.js';
 import { FOOD, GAPS, WHEN, activeOn, dosesOn, esc, hhmm, planDay, tabOf, timeOf, waitUntil } from './meds.js';
 import { SYNC } from './config.js';
 import { pretty, readCode } from './crypto.js';
@@ -4783,6 +4784,14 @@ setUsed(s.use);
 cur = clockSlot = slotNow();
 save();
 render();
+// ปัดเปลี่ยนแท็บย่อยของหน้าที่เปิดอยู่
+onSwipe(
+  () => $({ today: 'tabs', garden: 'rng', nut: 'eh', shelf: 'vs' }[page]),
+  (bar) => {
+    // หน้าวันนี้เนื้อหาแต่ละแท็บวางเหมือนกัน อยู่ที่เดิมได้ หน้าอื่นเนื้อหาคนละเรื่อง เริ่มอ่านจากบน
+    if (bar.id === 'eh' || bar.id === 'vs') scrollTo(0, 0);
+  },
+);
 // แจ้งเตือน: วางแผนในเครื่อง ส่งขึ้นเซิร์ฟเวอร์แค่เวลา
 function bellPlan() {
   const days = [];
