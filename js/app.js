@@ -316,6 +316,14 @@ const setDose = (n, k, on) => {
   } else if (on) take(k[0], k.slice(1));
   else untake(k);
 };
+// กินของช่วง k ตอนช่วง to แทน: แผนของวันนั้นย้ายตามไปด้วย ช่วงเดิมจึงไม่ค้างและไม่นับซ้ำ
+const shiftDose = (n, k, to) => {
+  const d = editN(n),
+    q = to + k.slice(1);
+  if (k[0] === 'a' || !d.c.includes(k) || d.c.includes(q)) return setDose(n, k, true);
+  d.c = byOrder(d.c.map((x) => (x === k ? q : x)));
+  setDose(n, q, true);
+};
 const doneOn = (n, k) => {
   const d = day(key(ago(n)));
   return !!(k.includes(':') ? d.r?.[k] : d.t[k]);
@@ -1628,7 +1636,19 @@ function proteinToday() {
     dose = d.off ? [] : coreOf(d).filter((k) => !d.t[k] && NU[k.slice(1)]?.pro),
     soon = next.reduce((a, k) => a + meal(k).p, 0) + dose.reduce((a, k) => a + NU[k.slice(1)].pro, 0),
     lack = Math.max(0, low - Math.round(got));
-  return { low, high, from, got, next, late, dose, soon, lack, short: Math.max(0, Math.ceil(low - got - soon)) };
+  return {
+    low,
+    high,
+    from,
+    got,
+    next,
+    late,
+    edited: open.filter((k) => d.fm?.[k]),
+    dose,
+    soon,
+    lack,
+    short: Math.max(0, Math.ceil(low - got - soon)),
+  };
 }
 const addFood = (g) => {
   let hen = Math.floor(g / 31),
@@ -1645,6 +1665,7 @@ const addFood = (g) => {
 const proteinCard = (q) => {
   const g = Math.round(q.got),
     full = Math.max(q.low, q.got),
+    late = q.late.filter((k) => !q.edited?.includes(k)),
     later = Math.min(q.soon, Math.max(0, full - q.got)),
     list = (a) => a.map((k) => FN[k]).join(' '),
     rest = [
@@ -1673,7 +1694,7 @@ const proteinCard = (q) => {
               `ยังขาดอีก ${q.lack} กรัม`,
               `${rest ? `ที่เหลือตามแผน (${rest}) ให้ราว ${Math.round(q.soon)} กรัม ยังไม่พอ ` : ''}เพิ่ม${more.t}`,
             ];
-  return `<div class="prt"><span><strong>${g}</strong> / ${q.low} กรัม</span><b class="${q.lack ? '' : q.got > q.high * 1.1 ? 'much' : 'ok'}">${head}</b></div><div class="bar2" role="img" aria-label="ได้โปรตีนแล้ว ${g} กรัม จากเป้า ${q.low} กรัม"><div class="s2" style="width:${(q.got / full) * 100}%"></div>${later ? `<div class="fd" style="width:${(later / full) * 100}%"></div>` : ''}</div>${q.lack && q.soon ? '<div class="pk"><span><i class="a"></i>ได้แล้ว</span><span><i class="b"></i>จะได้จากที่เหลือตามแผน</span></div>' : ''}<p>${text}</p>${more ? more.pic : ''}${q.lack && q.late.length ? `<p class="lt">${list(q.late)} ยังไม่ได้จด ถ้ากินแล้ว จดไว้ตัวเลขจะตรงขึ้น</p>` : ''}`;
+  return `<div class="prt"><span><strong>${g}</strong> / ${q.low} กรัม</span><b class="${q.lack ? '' : q.got > q.high * 1.1 ? 'much' : 'ok'}">${head}</b></div><div class="bar2" role="img" aria-label="ได้โปรตีนแล้ว ${g} กรัม จากเป้า ${q.low} กรัม"><div class="s2" style="width:${(q.got / full) * 100}%"></div>${later ? `<div class="fd" style="width:${(later / full) * 100}%"></div>` : ''}</div>${q.lack && q.soon ? '<div class="pk"><span><i class="a"></i>ได้แล้ว</span><span><i class="b"></i>จะได้จากที่เหลือตามแผน</span></div>' : ''}<p>${text}</p>${more ? more.pic : ''}${q.lack && late.length ? `<p class="lt">${list(late)} ยังไม่ได้จด ถ้ากินแล้ว จดไว้ตัวเลขจะตรงขึ้น</p>` : ''}${q.edited?.length ? `<p class="lt">แก้อาหาร${list(q.edited)}ไว้แล้ว แต่ยังไม่นับ จนกว่าจะกดว่ากินแล้ว ที่การ์ดของมื้อนั้น</p>` : ''}`;
 };
 const mealNow = () => {
   const f = day().f || {},
@@ -1684,7 +1705,7 @@ const clock = (t) => `${String(Math.floor(t)).padStart(2, '0')}:${t % 1 ? '30' :
 const mealCard = (k, up) => {
   const M = meal(k),
     z = day().f?.[k]?.[0] || 0,
-    ask = `<div style="margin-top:${up ? 4 : 8}px">${z ? 'กินแล้ว รู้สึก' : 'กินแล้วรู้สึกยังไง กดเลย'}</div><div class="sz">${[1, 2, 3].map((v) => `<button data-f="${k}" data-v="${v}" aria-pressed="${z === v}" style="--b:${['', '#cfdefb', '#bfe8d6', '#ffc9bd'][v]}">${FS[v]}</button>`).join('')}</div>`;
+    ask = `<div style="margin-top:${up ? 4 : 8}px">${z ? 'กินแล้ว รู้สึก' : 'กินแล้วกดความรู้สึก เพื่อนับโปรตีน'}</div><div class="sz">${[1, 2, 3].map((v) => `<button data-f="${k}" data-v="${v}" aria-pressed="${z === v}" style="--b:${['', '#cfdefb', '#bfe8d6', '#ffc9bd'][v]}">${FS[v]}</button>`).join('')}</div>`;
   return `<div class="mt"><b>${FN[k]} ${clock(FT[k])}</b><span>โปรตีนราว ${Math.round(M.p + whey(k))} ก.</span></div>${up ? ask : ''}<div class="fi${M.i.length + !!whey(k) > 4 ? ' many' : ''}">${whey(k) ? `<div>${icon('p').replace('class="i"', '')}<b>1 ช้อน</b>โปรตีนผง</div>` : ''}${M.i.map(([i, n, q]) => `<div>${FD[i]}<b>${q}</b>${n}</div>`).join('')}${M.i.length ? '' : '<div>ยังไม่มีอาหารในมื้อนี้</div>'}</div>${M.t ? `<p>${M.t}</p>` : ''}${(k === 'm' || k === 'e') && !M.own && heavy(k) ? '<p><b>ลดข้าวให้ 1 ทัพพีแล้ว</b> เพราะมื้อนี้จุก 2 ครั้งติด ย้ายไปของว่างแทน</p>' : ''}<button class="fb" id="${up === undefined ? 'fb' : 'ft'}-${k}" data-e="open" data-k="${k}">แก้อาหารมื้อนี้</button>${up ? '' : ask}`;
 };
 // แก้อาหารในมื้อ: อยู่ในการ์ดเดิม ไม่เปิดหน้าใหม่ทับ
@@ -1860,10 +1881,13 @@ function eat() {
    .join('')}`;
   const M = ks.map((k) => meal(k)),
     C = Math.round(M.reduce((a, m) => a + m.c, 0) / 50) * 50;
-  const xk = Math.round(foodNu(day()).kc || 0);
+  // ของที่จดเพิ่มกินไปแล้วจริง จึงรวมในยอดทั้งวันด้วย
+  const dx = Object.values(day().x || {}),
+    xk = Math.round(foodNu(day()).kc || 0),
+    xp = dx.reduce((a, x) => a + (mealP(x) || ((NU[x.i]?.pro || 0) * x.n) / (I[x.i]?.u || 1)), 0);
   $('ept').innerHTML = proteinCard(proteinToday());
   $('et').textContent =
-    `ถ้ากินครบทุกมื้อ ได้โปรตีนราว ${Math.round(planP())} ก. พลังงานราว ${C.toLocaleString('th-TH')} kcal${xk ? ` ยังไม่รวมของที่จดเพิ่ม ${xk.toLocaleString('th-TH')} kcal` : ''}`;
+    `ถ้ากินครบทุกมื้อ ได้โปรตีนราว ${Math.round(planP() + xp)} ก. พลังงานราว ${(C + xk).toLocaleString('th-TH')} kcal${dx.length ? ' รวมของที่จดเพิ่มแล้ว' : ''}`;
   const nx = ks.find((k) => !f[k] && nt < FT[k] + 2.5) || ks.find((k) => !f[k]) || 'e',
     op = openM || nx;
   // กำลังพิมพ์อยู่ อย่าวาดช่องพิมพ์ใหม่ทับ
@@ -2049,7 +2073,7 @@ function nutri() {
   if (mode !== 't') q.short = q.lack = Math.max(0, Math.ceil(low - q.got));
   $('proh').textContent = { t: 'โปรตีนวันนี้', a: 'โปรตีนเฉลี่ยวันละ', p: 'โปรตีนถ้ากินครบแผน' }[mode];
   $('pro').innerHTML =
-    `${proteinCard(q)}${q.from.length ? `<div class="src">${q.from.map((x) => `<span>${x.pic}${x.n} <b>${nf(x.g)} ก.</b></span>`).join('')}</div>` : ''}${mode === 'a' ? `<p class="lt">เฉลี่ยจาก ${nDays} วันที่จดไว้ มื้อที่ลืมจดจะทำให้ตัวเลขต่ำกว่าจริง</p>` : ''}
+    `${proteinCard(q)}${q.from.length ? `<div class="src">${q.from.map((x) => `<span>${x.pic}${x.n} <b>${nf(x.g)} ก.</b></span>`).join('')}</div>` : ''}${mode === 'a' ? `<p class="lt">เฉลี่ยจาก ${nDays} วันที่จดไว้ ไม่รวมวันนี้ มื้อที่ลืมจดจะทำให้ตัวเลขต่ำกว่าจริง</p>` : ''}
   <div class="bd"><span>หนัก ${kg} กก. สูง ${cm} ซม.</span><button class="pill" id="tome">แก้ในหน้าฉัน</button><span>เป้าหมายคือวันละ ${low}–${high} กรัม BMI ${bmi.toFixed(1)}${bmi >= 18.5 && bmi < 23 ? ' ปกติ' : bmi < 18.5 ? ' ต่ำกว่าเกณฑ์' : ' สูงกว่าเกณฑ์เอเชีย'}</span></div>`;
   const give = {
     p: 'โปรตีน 17.5 กรัมต่อช้อน',
@@ -2354,6 +2378,18 @@ function note(raw) {
         out.push(`${I[i].n} วันนี้จดไว้แล้ว ช่วง${S[old[0].s].n} ไม่นับซ้ำ ถ้ากินอีกพิมพ์ว่า กิน ${I[i].n} เพิ่ม`);
         side++;
         return;
+      }
+      // อยู่ในแผนของช่วงอื่น: ช่วงก่อนหน้าคือเพิ่งนึกได้ ช่วงหลังจากนี้คือกินก่อนเวลา
+      if (!more && !plan && !loose(i) && coreOf(d).some((q) => q.slice(1) === i)) {
+        const open = coreOf(d).find((q) => q.slice(1) === i && !d.t[q]);
+        side++;
+        if (!open) return void out.push(`${I[i].n} วันนี้จดครบแล้ว ไม่นับซ้ำ ถ้ากินอีกพิมพ์ว่า กิน ${I[i].n} เพิ่ม`);
+        if (ORDER.indexOf(open[0]) < ORDER.indexOf(cur)) {
+          take(open[0], i);
+          return void out.push(`จดแล้ว ${nameIn(open)}`);
+        }
+        shiftDose(0, open, cur);
+        return void out.push(`จดแล้ว ${I[i].n} ${S[cur].n} แทนช่วง${S[open[0]].n}`);
       }
       if ((more && (!plan || d.t[k])) || (!plan && loose(i)) || !home(i)) {
         addExtra(0, { i, n: I[i].u, s: cur });
@@ -4472,6 +4508,8 @@ function addForm() {
     out.push(
       `${af.n ? 'วันนั้น' : 'วันนี้'}จดไว้แล้ว ${was0.map((w) => `${S[w.s].n} ${half(w.n)} ${x.unit}`).join(', ')} ${af.swap.startsWith('mv') ? 'จะย้ายมา ไม่หักของเพิ่ม' : 'ถ้ากดจดจะนับเพิ่มอีกครั้ง'}`,
     );
+  if (ks.includes(af.swap) && af.swap[0] !== 'a' && af.swap[0] !== af.s)
+    out.push(`นับเป็นครั้งของช่วง${S[af.swap[0]].n} ${af.n ? 'วันนั้น' : 'วันนี้'}ไม่ต้องกินช่วง${S[af.swap[0]].n}อีก`);
   if (x && !af.swap) {
     // การ์ดที่มากับช้อน ออล แพลนท์: ½ = 9, 1 = 17, 1½ = 26, 2 = 35 กรัม
     const pro = ((x.pro || NU[af.i]?.pro || 0) * af.q) / x.u;
@@ -4515,7 +4553,7 @@ $('add').onclick = (e) => {
     push();
     const from = af.swap.startsWith('mv') && loggedOf(day(key(ago(af.n))), af.i).find((x) => 'mv' + x.ref === af.swap);
     if (from) moveLog(af.n, af.i, from, af.s);
-    else if (af.swap) setDose(af.n, af.swap, true);
+    else if (af.swap) shiftDose(af.n, af.swap, af.s);
     else if (af.i) addExtra(af.n, { i: af.i, n: af.q, s: af.s });
     else {
       const cm = common(),
@@ -4558,7 +4596,9 @@ $('add').onclick = (e) => {
   if (g === 'w') af.swap = v;
   // ช่วงนี้ในแผนยังไม่ได้จด แปลว่าน่าจะหมายถึงอันนั้น
   if (g === 'i' || g === 's') {
-    af.swap = pending().find((k) => k === af.s + af.i || k === 'a' + af.i) || '';
+    // ยังมีของช่วงอื่นในแผนค้างอยู่ ส่วนใหญ่คือสลับเวลากิน ไม่ใช่กินเพิ่ม
+    const wait = pending();
+    af.swap = wait.find((k) => k === af.s + af.i || k === 'a' + af.i) || wait[0] || '';
     // ตัวไม่บังคับที่จดไว้แล้วช่วงอื่น ส่วนใหญ่คือครั้งเดียวกัน
     const old = af.i && !af.swap && loose(af.i) ? loggedOf(day(key(ago(af.n))), af.i) : [];
     if (old.length && !old.some((x) => x.s === af.s)) af.swap = 'mv' + old[0].ref;
